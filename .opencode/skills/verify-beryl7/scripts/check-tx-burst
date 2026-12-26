@@ -1,0 +1,46 @@
+#!/bin/bash
+# Check the TX burst that hostapd gets for the 5 GHz radio.
+#
+#   check-tx-burst RUN    RUN is the directory that `beryl7-vm boot` printed
+#
+# It changes the Wi-Fi settings of this VM and reboots it. Exits 1 if a case fails.
+set -euo pipefail
+
+vm=$(cd "$(dirname "$0")" && pwd)/beryl7-vm
+run=${1:?"usage: check-tx-burst RUN"}
+bad=0
+
+router() { "$vm" ssh "$run" "$1"; }
+
+expect() {
+	local want=$1 label=$2 got
+	got=$(router 'wifi reload; sleep 6
+		ubus call hostapd.phy0.1-ap0 get_status 2>/dev/null | grep -q ENABLED || { echo no network; exit; }
+		sed -n s/^tx_queue_data2_burst=//p /var/run/hostapd-phy0.1.conf')
+	if awk -v got="$got" -v want="$want" 'BEGIN { exit got + 0 != want + 0 }'; then
+		echo "ok    $label: $want ms"
+	else
+		echo "FAIL  $label: ${got:-no burst}, expected $want ms"
+		bad=1
+	fi
+}
+
+# A first boot on which the Wi-Fi driver is slow. The simulated_* sections must stay.
+router 'for s in radio0 radio1 default_radio0 default_radio1; do uci -q delete wireless.$s; done
+	uci commit wireless
+	rm -rf /overlay/upper/etc/uci-defaults
+	sed -i "1a sleep 10" /etc/hotplug.d/ieee80211/10-wifi-detect'
+"$vm" reboot "$run" >/dev/null
+router 'for _ in $(seq 30); do uci -q get wireless.default_radio1 >/dev/null && break; sleep 1; done
+	uci set wireless.radio1.country=US
+	uci set wireless.default_radio1.disabled=0
+	uci commit wireless'
+expect 4.0 "first boot with a slow Wi-Fi driver"
+
+router 'uci set wireless.radio1.tx_queue_data2_burst=1.5; uci commit wireless'
+expect 1.5 "the user's own value"
+
+router 'uci delete wireless.radio1.tx_queue_data2_burst; uci commit wireless'
+expect 4.0 "the user's value removed again"
+
+exit "$bad"
