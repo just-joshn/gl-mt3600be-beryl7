@@ -194,7 +194,7 @@ These defaults differ from OpenWrt on this router:
 
 ## Download
 
-Download the sysupgrade image from the [latest release](https://github.com/just-joshn/gl-mt3600be-openwrt-2/releases/latest).
+Download the sysupgrade image from the [latest release](https://github.com/just-joshn/gl-mt3600be-beryl7/releases/latest).
 
 Copy it to the router and flash it:
 
@@ -214,8 +214,8 @@ Open http://192.168.8.1, go to System > Upgrade > Local Upgrade, upload the imag
 Use a Linux build host with the standard OpenWrt build prerequisites installed:
 
 ```sh
-git clone --single-branch https://github.com/just-joshn/gl-mt3600be-openwrt-2.git
-cd gl-mt3600be-openwrt-2
+git clone --single-branch https://github.com/just-joshn/gl-mt3600be-beryl7.git
+cd gl-mt3600be-beryl7
 
 ./scripts/feeds update -a
 ./scripts/feeds install -a
@@ -238,7 +238,7 @@ bin/targets/mediatek/filogic/openwrt-mediatek-filogic-glinet_gl-mt3600be-squashf
 
 ## Contributing
 
-[Issues](https://github.com/just-joshn/gl-mt3600be-openwrt-2/issues) and [pull requests](https://github.com/just-joshn/gl-mt3600be-openwrt-2/pulls) are welcome, and so are test results and measurements from your own setup.
+[Issues](https://github.com/just-joshn/gl-mt3600be-beryl7/issues) and [pull requests](https://github.com/just-joshn/gl-mt3600be-beryl7/pulls) are welcome, and so are test results and measurements from your own setup.
 
 ## License
 
