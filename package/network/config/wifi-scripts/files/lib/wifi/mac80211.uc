@@ -108,7 +108,7 @@ for (let phy_name, phy in wlan) {
 		}
 		if (wlan.defaults) {
 			defaults = wlan.defaults.ssids?.[band_name]?.ssid ? wlan.defaults.ssids?.[band_name] : wlan.defaults.ssids?.all;
-			country = wlan.defaults.country;
+			country = wlan.defaults.country ?? country;
 			num_global_macaddr = wlan.defaults.ssids?.[band_name]?.mac_count;
 		}
 
