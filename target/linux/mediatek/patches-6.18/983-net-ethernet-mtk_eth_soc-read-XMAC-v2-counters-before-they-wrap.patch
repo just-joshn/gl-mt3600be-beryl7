@@ -29,7 +29,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -4890,19 +4890,48 @@ static void mtk_hw_warm_reset(struct mtk
+@@ -4904,19 +4904,48 @@ static void mtk_hw_warm_reset(struct mtk
  			val, rst_mask);
  }
  
@@ -79,7 +79,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* WDMA sanity checks */
  	wdidx = mtk_r32(eth, reg_map->wdma_base[0] + 0xc);
  
-@@ -4932,8 +4961,6 @@ static bool mtk_hw_check_dma_hang(struct
+@@ -4946,8 +4975,6 @@ static bool mtk_hw_check_dma_hang(struct
  	gdm2_tx = FIELD_GET(GENMASK(31, 16), mtk_r32(eth, MTK_FE_GDM2_FSM)) > 0;
  	gmac1_tx = FIELD_GET(GENMASK(31, 24), mtk_r32(eth, MTK_MAC_FSM(0))) != 1;
  	gmac2_tx = FIELD_GET(GENMASK(31, 24), mtk_r32(eth, MTK_MAC_FSM(1))) != 1;
@@ -88,7 +88,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (qfsm_hang && qfwd_hang &&
  	    ((gdm1_tx && gmac1_tx && gdm1_fc < 1) ||
-@@ -4977,6 +5004,13 @@ static void mtk_hw_reset_monitor_work(st
+@@ -4991,6 +5018,13 @@ static void mtk_hw_reset_monitor_work(st
  	if (test_bit(MTK_RESETTING, &eth->state))
  		goto out;
  
@@ -104,7 +104,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		schedule_work(&eth->pending_work);
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
-@@ -1525,6 +1525,7 @@ struct mtk_eth {
+@@ -1527,6 +1527,7 @@ struct mtk_eth {
  
  	struct {
  		struct delayed_work monitor_work;

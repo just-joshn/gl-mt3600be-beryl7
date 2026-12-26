@@ -17,7 +17,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -6877,6 +6877,7 @@ static const struct mtk_soc_data mt7986_
+@@ -6902,6 +6902,7 @@ static const struct mtk_soc_data mt7986_
  static const struct mtk_soc_data mt7987_data = {
  	.reg_map = &mt7988_reg_map,
  	.ana_rgc3 = 0x128,
