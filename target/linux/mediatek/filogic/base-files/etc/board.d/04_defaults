@@ -5,6 +5,9 @@ board=$(board_name)
 board_config_update
 
 case $board in
+glinet,gl-mt3600be)
+	ucidef_set_wireless_tx_burst 5g 4.0
+	;;
 openwrt,one)
 	ucidef_set_wireless_mac_count 2g 7
 	ucidef_set_wireless_mac_count 5g 7
