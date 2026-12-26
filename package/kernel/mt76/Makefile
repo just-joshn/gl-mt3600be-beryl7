@@ -672,14 +672,35 @@ define KernelPackage/mt7925-firmware/install
 		$(1)/lib/firmware/mediatek/mt7925
 endef
 
+# MT7990 firmware of December 2026 from MediaTek's softmac_mt76, until mt76 carries it
+MT7990_FW_URL:=https://raw.githubusercontent.com/mediatek/softmac_mt76/00bdb343c495d65b57e287e8fc1bc565aaaa55a7/firmware/mt7996
+
+define Download/mt7990-wm
+  URL:=$(MT7990_FW_URL)
+  URL_FILE:=mt7990_wm.bin
+  FILE:=mt7990_wm-20261209.bin
+  HASH:=c73a47bb493ac6a989444b7728de0b049efc8d6835a1ec9d481fb9a8f27475a2
+endef
+$(eval $(call Download,mt7990-wm))
+
+define Download/mt7990-rom-patch
+  URL:=$(MT7990_FW_URL)
+  URL_FILE:=mt7990_rom_patch.bin
+  FILE:=mt7990_rom_patch-20261209.bin
+  HASH:=a5478af9dc60b0595958ff2cbaac2b235e8d6a371f2daa0eb1e6c9297a61bbf3
+endef
+$(eval $(call Download,mt7990-rom-patch))
+
 define KernelPackage/mt7990-firmware/install
 	$(INSTALL_DIR) $(1)/lib/firmware/mediatek/mt7996
 	cp \
 		$(PKG_BUILD_DIR)/firmware/mt7996/mt7990_eeprom.bin \
 		$(PKG_BUILD_DIR)/firmware/mt7996/mt7990_eeprom_2i5i.bin \
-		$(PKG_BUILD_DIR)/firmware/mt7996/mt7990_rom_patch.bin \
-		$(PKG_BUILD_DIR)/firmware/mt7996/mt7990_wm.bin \
 		$(1)/lib/firmware/mediatek/mt7996
+	cp $(DL_DIR)/mt7990_rom_patch-20261209.bin \
+		$(1)/lib/firmware/mediatek/mt7996/mt7990_rom_patch.bin
+	cp $(DL_DIR)/mt7990_wm-20261209.bin \
+		$(1)/lib/firmware/mediatek/mt7996/mt7990_wm.bin
 endef
 
 define KernelPackage/mt7992-firmware/install

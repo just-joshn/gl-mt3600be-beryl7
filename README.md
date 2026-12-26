@@ -189,6 +189,7 @@ These defaults differ from OpenWrt on this router:
 - The firewall rule `DNS-answers-VI`, added on first boot, marks the router's DNS answers CS5, so a download to the same Wi-Fi client does not delay or drop them.
 - The status LED shows the WAN state: white while online, blinking blue while offline, blue during boot, failsafe and upgrade.
 - The MT7987 2.5G PHY uses firmware v7.3 from MediaTek's feed, downloaded at a fixed commit and checked by hash.
+- The MT7990 Wi-Fi chip uses the December 2026 firmware from MediaTek's softmac_mt76, downloaded at a fixed commit and checked by hash.
 - `libiwinfo` is part of the image, so installing LuCI later keeps the patched library.
 - CPU frequency cooling is enabled, so the 117 °C trip point throttles the CPUs.
 
