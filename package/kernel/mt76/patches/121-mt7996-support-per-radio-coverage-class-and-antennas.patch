@@ -1,10 +1,10 @@
 From: Paul-Louis Charrière <plcharriere@gmail.com>
 Date: Thu, 1 Oct 2026 13:18:04 +0900
-Subject: [PATCH] wifi: mt76: mt7996: support per-radio RTS threshold, coverage
- class and antennas
+Subject: [PATCH] wifi: mt76: mt7996: support per-radio coverage class and
+ antennas
 
-mt7996 applies the RTS threshold, the coverage class and the antennas to
-all its radios, also when mac80211 passes the index of one radio.
+mt7996 applies the coverage class and the antennas to all its radios,
+also when mac80211 passes the index of one radio.
 
 Apply them to the radio given.  The antennas of a radio are counted from
 its first one; also fill the antenna mask of each wiphy radio, which
@@ -14,10 +14,14 @@ Based-on-patch-by: Michael-CY Lee <michael-cy.lee@mediatek.com>
 Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/22213a321b6dafb2a5e01def97363420e6e938fd/autobuild/unified/filogic/mac80211/25.12/files/package/kernel/mt76/patches/0076-mtk-mt76-mt7996-allow-setting-antenna-with-radio_idx.patch
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: drop the RTS threshold part, which is upstream (mt76 commit
+872c384228dd)]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
 --- a/mt7996/init.c
 +++ b/mt7996/init.c
-@@ -464,6 +464,7 @@ mt7996_init_wiphy_band(struct ieee80211_
+@@ -510,6 +510,7 @@ mt7996_init_wiphy_band(struct ieee80211_
  	radio->n_freq_range = 1;
  	radio->iface_combinations = &if_comb;
  	radio->n_iface_combinations = 1;
@@ -27,17 +31,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	hw->wiphy->n_radio++;
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -2143,6 +2143,9 @@ static int mt7996_set_rts_threshold(stru
- 	for (i = 0; i < hw->wiphy->n_radio; i++) {
- 		struct mt7996_phy *phy = dev->radio_phy[i];
- 
-+		if (radio_idx >= 0 && i != radio_idx)
-+			continue;
-+
- 		ret = mt7996_mcu_set_rts_thresh(phy, val);
- 		if (ret)
- 			break;
-@@ -2389,6 +2392,10 @@ mt7996_set_coverage_class(struct ieee802
+@@ -3672,6 +3672,10 @@ mt7996_set_coverage_class(struct ieee802
  
  	mutex_lock(&dev->mt76.mutex);
  	mt7996_for_each_phy(dev, phy) {
@@ -48,7 +42,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		phy->coverage_class = max_t(s16, coverage_class, 0);
  		mt7996_mac_set_coverage_class(phy);
  	}
-@@ -2396,6 +2403,40 @@ mt7996_set_coverage_class(struct ieee802
+@@ -3679,6 +3683,40 @@ mt7996_set_coverage_class(struct ieee802
  }
  
  static int
@@ -89,7 +83,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  mt7996_set_antenna(struct ieee80211_hw *hw, int radio_idx,
  		   u32 tx_ant, u32 rx_ant)
  {
-@@ -2405,6 +2446,9 @@ mt7996_set_antenna(struct ieee80211_hw *
+@@ -3688,6 +3726,9 @@ mt7996_set_antenna(struct ieee80211_hw *
  	if (tx_ant != rx_ant)
  		return -EINVAL;
  

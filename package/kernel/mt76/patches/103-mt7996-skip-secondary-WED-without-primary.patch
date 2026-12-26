@@ -18,7 +18,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
-@@ -508,6 +508,9 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -521,6 +521,9 @@ int mt7996_mmio_wed_init(struct mt7996_d
  	if (!wed_enable)
  		return 0;
  

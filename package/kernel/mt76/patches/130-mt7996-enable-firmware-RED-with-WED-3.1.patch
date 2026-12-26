@@ -15,43 +15,12 @@ check the allocation]
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/mcu.h |   3 ++
- mt7996/mcu.c | 109 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-
- 2 files changed, 110 insertions(+), 2 deletions(-)
-
---- a/mt7996/mcu.h
-+++ b/mt7996/mcu.h
-@@ -394,6 +394,7 @@
- 	MCU_WA_PARAM_PDMA_RX = 0x04,
- 	MCU_WA_PARAM_CPU_UTIL = 0x0b,
- 	MCU_WA_PARAM_RED = 0x0e,
-+	MCU_WA_PARAM_RED_CONFIG = 0x40,
- 	MCU_WA_PARAM_HW_PATH_HIF_VER = 0x2f,
- };
- 
-@@ -998,6 +999,7 @@
- 	UNI_VOW_FEATURE_CTRL,
- 	UNI_VOW_RX_AT_AIRTIME_EN = 0x0b,
- 	UNI_VOW_RX_AT_AIRTIME_CLR_EN = 0x0e,
-+	UNI_VOW_RED_ENABLE = 0x18,
- };
- 
- enum {
-@@ -1096,6 +1098,7 @@
- 	UNI_CMD_SDO_QUERY,
- 	UNI_CMD_SDO_SET_QOS_MAP = 4,
- 	UNI_CMD_SDO_CP_MODE = 6,
-+	UNI_CMD_SDO_RED_SETTING = 7,
- };
- 
- enum {
 --- a/mt7996/mcu.c
 +++ b/mt7996/mcu.c
-@@ -4150,7 +4150,111 @@
- 	return mt76_mcu_skb_send_msg(&dev->mt76, skb,
+@@ -8659,6 +8659,110 @@ mt7996_mcu_init_rx_airtime(struct mt7996
  				     MCU_WM_UNI_CMD(VOW), true);
  }
-+
+ 
 +static int mt7996_mcu_wa_red_config(struct mt7996_dev *dev)
 +{
 +#define RED_TOKEN_CONFIG	2
@@ -80,7 +49,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +	int ret, len = sizeof(*req);
 +	void *data;
 +	u8 i;
- 
++
 +	len += is_mt7990(&dev->mt76) ?
 +	       sizeof(struct mt7996_red_config_hdr) + 1120 :
 +	       sizeof(struct mt7996_wa_params) + 604;
@@ -159,7 +128,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  int mt7996_mcu_init_firmware(struct mt7996_dev *dev)
  {
  	int ret;
-@@ -4193,8 +4297,9 @@
+@@ -8701,8 +8805,9 @@ int mt7996_mcu_init_firmware(struct mt79
  	if (ret)
  		return ret;
  
@@ -171,3 +140,29 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
  
  int mt7996_mcu_init(struct mt7996_dev *dev)
+--- a/mt7996/mcu.h
++++ b/mt7996/mcu.h
+@@ -509,6 +509,7 @@ enum {
+ 	MCU_WA_PARAM_PDMA_RX = 0x04,
+ 	MCU_WA_PARAM_CPU_UTIL = 0x0b,
+ 	MCU_WA_PARAM_RED = 0x0e,
++	MCU_WA_PARAM_RED_CONFIG = 0x40,
+ 	MCU_WA_PARAM_HW_PATH_HIF_VER = 0x2f,
+ };
+ 
+@@ -1279,6 +1280,7 @@ enum {
+ 	UNI_VOW_FEATURE_CTRL,
+ 	UNI_VOW_RX_AT_AIRTIME_EN = 0x0b,
+ 	UNI_VOW_RX_AT_AIRTIME_CLR_EN = 0x0e,
++	UNI_VOW_RED_ENABLE = 0x18,
+ };
+ 
+ enum {
+@@ -1381,6 +1383,7 @@ enum {
+ 	UNI_CMD_SDO_QUERY,
+ 	UNI_CMD_SDO_SET_QOS_MAP = 4,
+ 	UNI_CMD_SDO_CP_MODE = 6,
++	UNI_CMD_SDO_RED_SETTING = 7,
+ };
+ 
+ enum {

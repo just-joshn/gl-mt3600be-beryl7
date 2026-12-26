@@ -20,22 +20,14 @@ is left.
 
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase onto mt7996_wtbl_sta_limit()]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
---- a/mt7996/mt7996.h
-+++ b/mt7996/mt7996.h
-@@ -539,6 +539,8 @@
- 
- 	u32 hw_pattern;
- 
-+	u32 wcid_band_mask[__MT_MAX_BAND][DIV_ROUND_UP(MT76_N_WCIDS, 32)];
-+
- 	u8 eeprom_mode;
- 	bool has_eht:1;
- 
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -1354,6 +1354,49 @@
- 	return msta->deflink_id;
+@@ -1868,6 +1868,49 @@ void mt7996_sta_tx_links_release(struct
+ 	msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
  }
  
 +static bool
@@ -57,10 +49,10 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +static int
 +mt7996_wcid_alloc(struct mt7996_dev *dev, u8 band_idx)
 +{
++	int idx, size = mt7996_wtbl_sta_limit(dev);
 +	u32 *mask = dev->mt76.wcid_mask;
-+	int idx;
 +
-+	for (idx = 0; idx < MT7996_WTBL_STA; idx++) {
++	for (idx = 0; idx < size; idx++) {
 +		if (mask[idx / 32] & BIT(idx % 32))
 +			continue;
 +
@@ -71,7 +63,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +		goto out;
 +	}
 +
-+	idx = mt76_wcid_alloc(mask, MT7996_WTBL_STA);
++	idx = mt76_wcid_alloc(mask, size);
 +	if (idx < 0)
 +		return idx;
 +
@@ -84,12 +76,23 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int
  mt7996_mac_sta_init_link(struct mt7996_dev *dev,
  			 struct ieee80211_link_sta *link_sta,
-@@ -1368,7 +1411,7 @@
+@@ -1882,7 +1925,7 @@ mt7996_mac_sta_init_link(struct mt7996_d
  	if (!phy)
  		return -EINVAL;
  
--	idx = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7996_WTBL_STA);
+-	idx = mt76_wcid_alloc(dev->mt76.wcid_mask, mt7996_wtbl_sta_limit(dev));
 +	idx = mt7996_wcid_alloc(dev, phy->mt76->band_idx);
  	if (idx < 0)
  		return -ENOSPC;
+ 
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -755,6 +755,8 @@ struct mt7996_dev {
+ 
+ 	u32 hw_pattern;
+ 
++	u32 wcid_band_mask[__MT_MAX_BAND][DIV_ROUND_UP(MT76_N_WCIDS, 32)];
++
+ 	u8 eeprom_mode;
+ 	bool has_eht:1;
  

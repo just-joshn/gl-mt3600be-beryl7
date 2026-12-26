@@ -25,9 +25,6 @@ Link: https://github.com/mediatek/mtk-openwrt-feeds/commit/4e825214deaafc5cdc545
 Signed-off-by: Shayne Chen <shayne.chen@mediatek.com>
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/mmio.c | 20 ++++++++++++--------
- 1 file changed, 12 insertions(+), 8 deletions(-)
-
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
 @@ -391,29 +391,31 @@ void mt7996_memcpy_fromio(struct mt7996_

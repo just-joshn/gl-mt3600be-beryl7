@@ -25,7 +25,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/dma.c
 +++ b/dma.c
-@@ -551,7 +551,7 @@ mt76_dma_get_buf(struct mt76_dev *dev, s
+@@ -553,7 +553,7 @@ mt76_dma_get_buf(struct mt76_dev *dev, s
  		/* the WO MCU owns the RX path only on WED v2, on newer
  		 * versions this buf1 bit carries no drop information
  		 */
@@ -36,7 +36,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	} else {
 --- a/mt76.h
 +++ b/mt76.h
-@@ -159,6 +159,7 @@ enum mt76_rxq_id {
+@@ -160,6 +160,7 @@ enum mt76_rxq_id {
  	MT_RXQ_RRO_RXDMAD_C,
  	MT_RXQ_NPU0,
  	MT_RXQ_NPU1,
@@ -46,7 +46,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/mt7915/mmio.c
 +++ b/mt7915/mmio.c
-@@ -658,7 +658,7 @@ int mt7915_mmio_wed_init(struct mt7915_d
+@@ -670,7 +670,7 @@ int mt7915_mmio_wed_init(struct mt7915_d
  				       MT_INT_WED_MASK_CSR;
  		wed->wlan.wpdma_phys = pci_resource_start(pci_dev, 0) +
  				       MT_WFDMA_EXT_CSR_BASE;
@@ -55,7 +55,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  				     MT_TXQ_WED_RING_BASE;
  		wed->wlan.wpdma_txfree = pci_resource_start(pci_dev, 0) +
  					 MT_RXQ_WED_RING_BASE;
-@@ -684,7 +684,7 @@ int mt7915_mmio_wed_init(struct mt7915_d
+@@ -696,7 +696,7 @@ int mt7915_mmio_wed_init(struct mt7915_d
  		wed->wlan.phy_base = res->start;
  		wed->wlan.wpdma_int = res->start + MT_INT_SOURCE_CSR;
  		wed->wlan.wpdma_mask = res->start + MT_INT_MASK_CSR;
@@ -66,7 +66,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed->wlan.wpdma_rx[0] = res->start + MT_RXQ_WED_DATA_RING_BASE;
 --- a/mt7996/dma.c
 +++ b/mt7996/dma.c
-@@ -45,6 +45,8 @@ static int mt7996_poll_tx(struct napi_st
+@@ -46,6 +46,8 @@ static int mt7996_poll_tx(struct napi_st
  
  static void mt7996_dma_config(struct mt7996_dev *dev)
  {
@@ -75,7 +75,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define Q_CONFIG(q, wfdma, int, id) do {		\
  	if (wfdma)					\
  		dev->q_wfdma_mask |= (1 << (q));	\
-@@ -126,6 +128,19 @@ static void mt7996_dma_config(struct mt7
+@@ -127,6 +129,19 @@ static void mt7996_dma_config(struct mt7
  				   MT7996_RXQ_RRO_RXDMAD_C);
  	}
  
@@ -95,7 +95,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* data tx queue */
  	if (is_mt7996(&dev->mt76)) {
  		if (dev->hif2) {
-@@ -348,13 +363,17 @@ void mt7996_dma_start(struct mt7996_dev
+@@ -349,13 +364,17 @@ void mt7996_dma_start(struct mt7996_dev
  			irq_mask |= MT_INT_RX_TXFREE_BAND1_EXT;
  	}
  
@@ -114,7 +114,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mt76_wr(dev, MT_INT_MASK_CSR, wed_irq_mask);
  		mtk_wed_device_start(wed, wed_irq_mask);
  	}
-@@ -527,7 +546,8 @@ int mt7996_dma_rro_init(struct mt7996_de
+@@ -528,7 +547,8 @@ int mt7996_dma_rro_init(struct mt7996_de
  	if (dev->mt76.hwrro_mode == MT76_HWRRO_V3_1) {
  		/* rxdmad_c */
  		mdev->q_rx[MT_RXQ_RRO_RXDMAD_C].flags = MT_WED_RRO_Q_RXDMAD_C;
@@ -124,7 +124,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			mdev->q_rx[MT_RXQ_RRO_RXDMAD_C].wed = &mdev->mmio.wed;
  		else if (!mt76_npu_device_active(&dev->mt76))
  			mdev->q_rx[MT_RXQ_RRO_RXDMAD_C].flags |= MT_QFLAG_EMI_EN;
-@@ -627,6 +647,9 @@ void mt7996_dma_rro_start(struct mt7996_
+@@ -628,6 +648,9 @@ void mt7996_dma_rro_start(struct mt7996_
  		irq_mask = dev->mt76.mmio.irqmask |
  			   MT_INT_TX_DONE_BAND2;
  
@@ -134,7 +134,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mt76_wr(dev, MT_INT_MASK_CSR, irq_mask);
  		mtk_wed_device_start_hw_rro(&dev->mt76.mmio.wed, irq_mask,
  					    false);
-@@ -737,7 +760,8 @@ int mt7996_dma_init(struct mt7996_dev *d
+@@ -738,7 +761,8 @@ int mt7996_dma_init(struct mt7996_dev *d
  		return ret;
  
  	/* rx data queue for band0 and mt7996 band1 */
@@ -144,7 +144,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		dev->mt76.q_rx[MT_RXQ_MAIN].flags = MT_WED_Q_RX(0);
  		dev->mt76.q_rx[MT_RXQ_MAIN].wed = wed;
  	}
-@@ -750,6 +774,22 @@ int mt7996_dma_init(struct mt7996_dev *d
+@@ -751,6 +775,22 @@ int mt7996_dma_init(struct mt7996_dev *d
  	if (ret)
  		return ret;
  
@@ -167,7 +167,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* tx free notify event from WA for band0 */
  	if (mtk_wed_device_active(wed) &&
  	    ((is_mt7996(&dev->mt76) && !mt7996_has_hwrro(dev)) ||
-@@ -826,7 +866,8 @@ int mt7996_dma_init(struct mt7996_dev *d
+@@ -827,7 +867,8 @@ int mt7996_dma_init(struct mt7996_dev *d
  	} else if (mt7996_band_valid(dev, MT_BAND1)) {
  		/* rx data queue for mt7992 band1 */
  		rx_base = MT_RXQ_RING_BASE(MT_RXQ_BAND1) + hif1_ofs;
@@ -177,7 +177,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			dev->mt76.q_rx[MT_RXQ_BAND1].flags = MT_WED_Q_RX(1);
  			dev->mt76.q_rx[MT_RXQ_BAND1].wed = wed;
  		}
-@@ -1040,7 +1081,8 @@ void mt7996_dma_reset(struct mt7996_dev
+@@ -1066,7 +1107,8 @@ void mt7996_dma_reset(struct mt7996_dev
  	mt76_for_each_q_rx(&dev->mt76, i) {
  		if (mtk_wed_device_active(&dev->mt76.mmio.wed) && force &&
  		    (mt76_queue_is_wed_rro_ind(&dev->mt76.q_rx[i]) ||
@@ -189,7 +189,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mt76_queue_rx_reset(dev, i);
 --- a/mt7996/mac.c
 +++ b/mt7996/mac.c
-@@ -2376,7 +2376,8 @@ mt7996_mac_restart(struct mt7996_dev *de
+@@ -2595,7 +2595,8 @@ mt7996_mac_restart(struct mt7996_dev *de
  		mt7996_rro_hw_init(dev);
  		mt76_for_each_q_rx(&dev->mt76, i) {
  			if (mt76_queue_is_wed_rro_ind(&dev->mt76.q_rx[i]) ||
@@ -201,7 +201,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
-@@ -483,6 +483,16 @@ out:
+@@ -496,6 +496,16 @@ out:
  }
  #endif
  
@@ -218,7 +218,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  int mt7996_mmio_wed_init(struct mt7996_dev *dev, void *pdev_ptr,
  			 bool hif2, int *irq)
  {
-@@ -490,15 +500,36 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -503,15 +513,36 @@ int mt7996_mmio_wed_init(struct mt7996_d
  	struct mtk_wed_device *wed = &dev->mt76.mmio.wed;
  	struct pci_dev *pci_dev = pdev_ptr;
  	u32 hif1_ofs;
@@ -257,7 +257,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed->wlan.pci_dev = pci_dev;
  	wed->wlan.bus_type = MTK_WED_BUS_PCIE;
  
-@@ -515,9 +546,9 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -528,9 +559,9 @@ int mt7996_mmio_wed_init(struct mt7996_d
  				      MT_INT_PCIE1_SOURCE_CSR_EXT;
  		wed->wlan.wpdma_mask = wed->wlan.phy_base +
  				       MT_INT_PCIE1_MASK_CSR;
@@ -270,7 +270,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		if (is_mt7996(&dev->mt76)) {
  			wed->wlan.txfree_tbit = ffs(MT_INT_RX_TXFREE_EXT) - 1;
  			wed->wlan.wpdma_txfree = wed->wlan.phy_base + hif1_ofs +
-@@ -530,51 +561,78 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -543,51 +574,78 @@ int mt7996_mmio_wed_init(struct mt7996_d
  						 MT7996_RXQ_MCU_WA_EXT * MT_RING_SIZE;
  		}
  
@@ -374,7 +374,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed->wlan.rro_rx_tbit[0] = ffs(MT_INT_RX_DONE_RRO_BAND0) - 1;
  		if (is_mt7996(&dev->mt76)) {
  			wed->wlan.rx_tbit[1] = ffs(MT_INT_RX_DONE_BAND2) - 1;
-@@ -584,9 +642,14 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -597,9 +655,14 @@ int mt7996_mmio_wed_init(struct mt7996_d
  			wed->wlan.rro_rx_tbit[1] = ffs(MT_INT_RX_DONE_RRO_BAND1) - 1;
  		}
  
@@ -392,7 +392,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  		wed->wlan.tx_tbit[0] = ffs(MT_INT_TX_DONE_BAND0) - 1;
  		wed->wlan.tx_tbit[1] = ffs(MT_INT_TX_DONE_BAND1) - 1;
-@@ -597,15 +660,16 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -610,15 +673,16 @@ int mt7996_mmio_wed_init(struct mt7996_d
  			wed->wlan.txfree_tbit = ffs(MT_INT_RX_TXFREE_MAIN) - 1;
  		} else {
  			wed->wlan.txfree_tbit = ffs(MT_INT_RX_DONE_WA_MAIN) - 1;
@@ -412,7 +412,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed->wlan.token_start = MT7996_TOKEN_SIZE - wed->wlan.nbuf;
  	wed->wlan.hif2 = hif2;
  
-@@ -626,10 +690,8 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -640,10 +704,8 @@ int mt7996_mmio_wed_init(struct mt7996_d
  		return 0;
  
  	if (!hif2) {
@@ -427,7 +427,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	*irq = wed->irq;
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -94,6 +94,7 @@
+@@ -106,6 +106,7 @@
  #define MT7996_EXT_EEPROM_BLOCK_SIZE	1024
  #define MT7996_TOKEN_SIZE		16384
  #define MT7996_HW_TOKEN_SIZE		8192
@@ -435,7 +435,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  #define MT7996_CFEND_RATE_DEFAULT	0x49	/* OFDM 24M */
  #define MT7996_CFEND_RATE_11B		0x03	/* 11B LP, 11M */
-@@ -190,6 +191,7 @@ enum mt7996_eeprom_mode {
+@@ -209,6 +210,7 @@ enum mt7996_eeprom_mode {
  #define MT7992_EFUSE_BASE_OFFS_ADIE1	0x1200
  
  enum mt7996_txq_id {
@@ -443,7 +443,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	MT7996_TXQ_FWDL = 16,
  	MT7996_TXQ_MCU_WM,
  	MT7996_TXQ_BAND0,
-@@ -212,6 +214,7 @@ enum mt7996_rxq_id {
+@@ -231,6 +233,7 @@ enum mt7996_rxq_id {
  	MT7996_RXQ_RRO_BAND2 = 6,
  	MT7996_RXQ_MSDU_PG_BAND0 = 10,
  	MT7996_RXQ_MSDU_PG_BAND1 = 11,
@@ -453,7 +453,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	MT7996_RXQ_TXFREE1 = 9,
 --- a/mt7996/regs.h
 +++ b/mt7996/regs.h
-@@ -577,6 +577,7 @@ enum offs_rev {
+@@ -606,6 +606,7 @@ enum offs_rev {
  #define MT_INT_RX_DONE_WA_MAIN			BIT(2)
  #define MT_INT_RX_DONE_WA_EXT			BIT(3) /* for mt7992 */
  #define MT_INT_RX_DONE_WA_TRI			BIT(3)
@@ -461,7 +461,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define MT_INT_RX_TXFREE_MAIN			BIT(17)
  #define MT_INT_RX_TXFREE_BAND1			BIT(15)
  #define MT_INT_RX_TXFREE_TRI			BIT(15)
-@@ -594,6 +595,7 @@ enum offs_rev {
+@@ -623,6 +624,7 @@ enum offs_rev {
  #define MT_INT_RX_DONE_RRO_RXDMAD_C		BIT(11)
  #define MT_INT_RX_DONE_MSDU_PG_BAND0		BIT(18)
  #define MT_INT_RX_DONE_MSDU_PG_BAND1		BIT(19)
@@ -469,7 +469,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define MT_INT_RX_DONE_MSDU_PG_BAND2		BIT(23)
  
  #define MT_INT_RX(q)				(dev->q_int_mask[__RXQ(q)])
-@@ -629,7 +631,8 @@ enum offs_rev {
+@@ -658,7 +660,8 @@ enum offs_rev {
  						 MT_INT_BAND0_RX_DONE |		\
  						 MT_INT_BAND1_RX_DONE |		\
  						 MT_INT_BAND2_RX_DONE |		\
@@ -481,7 +481,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define MT_INT_TX_DONE_MCU_WM			BIT(27)
 --- a/wed.c
 +++ b/wed.c
-@@ -156,6 +156,11 @@ int mt76_wed_dma_setup(struct mt76_dev *
+@@ -174,6 +174,11 @@ int mt76_wed_dma_setup(struct mt76_dev *
  		mt76_dma_rx_fill(dev, q, false);
  		mtk_wed_device_ind_rx_ring_setup(q->wed, q->regs);
  		break;

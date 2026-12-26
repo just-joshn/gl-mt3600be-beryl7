@@ -14,25 +14,21 @@ choose another count. Other WED versions keep 16384.
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/mmio.c   |  12 +++++++++++-
- mt7996/mt7996.h |   2 ++
- 2 files changed, 13 insertions(+), 1 deletion(-)
-
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
-@@ -16,6 +16,11 @@
- 
+@@ -17,6 +17,11 @@
  static bool wed_enable;
  module_param(wed_enable, bool, 0644);
-+
+ 
 +static unsigned int wed_tx_tokens;
 +module_param(wed_tx_tokens, uint, 0444);
 +MODULE_PARM_DESC(wed_tx_tokens,
 +		 "WED TX tokens, the frames of the hardware path queued in the chip (1024-16384; default 4096 with WED 3.1, 16384 otherwise)");
- 
++
  #define INVALID_REG_ADDR	0xffffffff
  
-@@ -501,6 +506,7 @@
+ static const struct __base mt7996_reg_base[] = {
+@@ -514,6 +519,7 @@ int mt7996_mmio_wed_init(struct mt7996_d
  	struct pci_dev *pci_dev = pdev_ptr;
  	u32 hif1_ofs;
  	u16 tx_token_size = MT7996_WED_TOKEN_SIZE;
@@ -40,7 +36,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	u16 rx_token_size;
  	enum mt76_hwrro_mode hwrro_mode;
  	int wed_hw_ver;
-@@ -524,6 +530,7 @@
+@@ -537,6 +543,7 @@ int mt7996_mmio_wed_init(struct mt7996_d
  		hwrro_mode = is_mt7996(&dev->mt76) ?
  			      MT76_HWRRO_V3 : MT76_HWRRO_V3_1;
  		rx_token_size = 24576;
@@ -48,7 +44,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		break;
  	default:
  		dev_err(dev->mt76.dev, "WED version %d is not supported\n",
-@@ -678,7 +685,10 @@
+@@ -691,7 +698,10 @@ int mt7996_mmio_wed_init(struct mt7996_d
  			wed->wlan.id = 0x7992;
  	}
  
@@ -62,7 +58,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -94,6 +94,8 @@
+@@ -106,6 +106,8 @@
  #define MT7996_EXT_EEPROM_BLOCK_SIZE	1024
  #define MT7996_HW_TOKEN_SIZE		8192
  #define MT7996_WED_TOKEN_SIZE		16384

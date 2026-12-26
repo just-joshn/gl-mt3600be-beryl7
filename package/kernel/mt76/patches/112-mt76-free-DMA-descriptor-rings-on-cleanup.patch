@@ -16,9 +16,10 @@ pointers that share a queue free it only once.
 Fixes: e0bc736d5617 ("mt76: add support for overriding the device used for DMA mapping")
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+---
 --- a/dma.c
 +++ b/dma.c
-@@ -851,6 +851,7 @@ mt76_dma_alloc_queue(struct mt76_dev *de
+@@ -860,6 +860,7 @@ mt76_dma_alloc_queue(struct mt76_dev *de
  	else
  		size = sizeof(struct mt76_desc);
  
@@ -26,7 +27,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	q->desc = dmam_alloc_coherent(dev->dma_dev, q->ndesc * size,
  				      &q->desc_dma, GFP_KERNEL);
  	if (!q->desc)
-@@ -1193,6 +1194,17 @@ void mt76_dma_attach(struct mt76_dev *de
+@@ -1195,6 +1196,17 @@ void mt76_dma_attach(struct mt76_dev *de
  }
  EXPORT_SYMBOL_GPL(mt76_dma_attach);
  
@@ -44,7 +45,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  void mt76_dma_cleanup(struct mt76_dev *dev)
  {
  	int i;
-@@ -1234,6 +1246,28 @@ void mt76_dma_cleanup(struct mt76_dev *d
+@@ -1233,6 +1245,28 @@ void mt76_dma_cleanup(struct mt76_dev *d
  	if (mtk_wed_device_active(&dev->mmio.wed_hif2))
  		mtk_wed_device_detach(&dev->mmio.wed_hif2);
  
@@ -75,7 +76,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	free_netdev(dev->napi_dev);
 --- a/mt76.h
 +++ b/mt76.h
-@@ -269,6 +269,7 @@ struct mt76_queue {
+@@ -268,6 +268,7 @@ struct mt76_queue {
  	u8 buf_offset;
  	u16 flags;
  	u8 magic_cnt;

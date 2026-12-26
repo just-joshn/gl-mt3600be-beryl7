@@ -11,17 +11,17 @@ traffic.
 
 The UNI_ALL_STA_TXRX_RATE report that mt7996_mac_work() requests every
 500 ms also carries the receive rate, and MediaTek's driver reports it for
-this reason.  MT7990 already takes its TX rate from this report.  Convert
-the RX fields as well, with the same conversion, and report the result in
+this reason.  The TX rate already comes from this report.  Convert the RX
+fields as well, with the same conversion, and report the result in
 mt7996_sta_statistics().  The RX fields use the RX vector encoding: a
 hardware rate value for legacy rates, the full HT MCS index and a stream
 count starting from 0.
 
 Until the firmware has reported a receive rate, mac80211 keeps reporting
 the rate of the last frame that reached the host.  A legacy rate reported
-for an HT or newer station before any other rate is ignored, as for the TX
-rate.  A full firmware recovery reuses the station's default link, so
-clear the cached rate when the link is initialized.
+for an HT or newer station before any other rate is ignored.  A full
+firmware recovery reuses the station's default link, so clear the cached
+rate when the link is initialized.
 
 MT7996 and MT7992 keep the current behaviour.
 
@@ -29,19 +29,24 @@ Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/f7eec2ff2e4fc8ded3439d7
 Based-on-patch-by: Benjamin Lin <benjamin-jw.lin@mediatek.com>
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase onto mt7996_mcu_tx_rate_parse(), which now takes the TX rate
+of all chips from the report; convert the RX fields to its encoding]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
+---
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -1294,6 +1294,7 @@ mt7996_mac_sta_init_link(struct mt7996_d
+@@ -1901,6 +1901,7 @@ mt7996_mac_sta_init_link(struct mt7996_d
+ 
  	INIT_LIST_HEAD(&msta_link->rc_list);
  	INIT_LIST_HEAD(&msta_link->wcid.poll_list);
- 	memset(&msta_link->wcid.rate, 0, sizeof(msta_link->wcid.rate));
 +	memset(&msta_link->rx_rate, 0, sizeof(msta_link->rx_rate));
  	msta_link->sta = msta;
  	msta_link->connected = false;
  	msta_link->wcid.tx_info = 0;
-@@ -2535,6 +2536,14 @@ static void mt7996_sta_statistics(struct
+@@ -3792,6 +3793,14 @@ static void mt7996_sta_statistics(struct
+ 	if (mt7996_wcid_txrate_get(&msta_link->wcid, &sinfo->txrate))
  		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_BITRATE);
- 	}
  
 +	/* Until the firmware has reported a receive rate, mac80211 reports
 +	 * the rate of the last frame that reached the host.
@@ -51,151 +56,117 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_BITRATE);
 +	}
 +
- 	sinfo->tx_failed = msta_link->wcid.stats.tx_failed;
- 	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_FAILED);
- 
+ 	/* a TX free names the wcid of the TXD, one of the PEER_MLD pair */
+ 	for (link_id = 0; link_id < ARRAY_SIZE(msta->link); link_id++) {
+ 		struct mt7996_sta_link *iter = mt7996_sta_link(msta, link_id);
 --- a/mt7996/mcu.c
 +++ b/mt7996/mcu.c
-@@ -701,18 +701,15 @@ mt7996_mcu_wcid_has_ht(struct mt76_wcid
- }
- 
- static int
--mt7996_mcu_update_tx_rate(struct mt7996_dev *dev, struct mt76_wcid *wcid,
--			  struct all_sta_trx_rate *mcu_rate)
-+mt7996_mcu_update_rate(struct mt7996_dev *dev, struct mt76_wcid *wcid,
-+		       struct rate_info *cache, u8 mode, u8 mcs, u8 nss,
-+		       u8 stbc, u8 gi, u8 bw, bool rx)
- {
- 	struct mt76_phy *mphy = mt76_dev_phy(&dev->mt76, wcid->phy_idx);
- 	struct ieee80211_supported_band *sband;
- 	struct rate_info rate = {};
--	u8 mode = mcu_rate->tx_mode;
--	u8 mcs = mcu_rate->tx_mcs;
--	u8 nss = mcu_rate->tx_nss;
--	u8 gi = mcu_rate->tx_gi;
- 
--	if (mcu_rate->tx_stbc && nss > 1)
-+	if (stbc && nss > 1)
- 		nss /= 2;
- 
- 	switch (mode) {
-@@ -722,8 +719,8 @@ mt7996_mcu_update_tx_rate(struct mt7996_
- 		 * 6 Mbit/s.  Ignore that placeholder while the cache is empty,
- 		 * but preserve genuine legacy fallback rates reported later.
- 		 */
--		if (mt7996_mcu_wcid_has_ht(wcid) && !wcid->rate.legacy &&
--		    !wcid->rate.flags)
-+		if (mt7996_mcu_wcid_has_ht(wcid) && !cache->legacy &&
-+		    !cache->flags)
- 			return 0;
- 
- 		if (!mphy->chandef.chan)
-@@ -736,10 +733,15 @@ mt7996_mcu_update_tx_rate(struct mt7996_
- 		} else {
- 			sband = &mphy->sband_2g.sband;
- 			/* the 2.4 GHz rate table starts with four CCK rates */
--			if (mode == MT_PHY_TYPE_OFDM)
-+			if (mode == MT_PHY_TYPE_OFDM && !rx)
- 				mcs += 4;
- 		}
- 
-+		/* the RX rate is a hardware rate value, as in the RX vector */
-+		if (rx)
-+			mcs = mt76_get_rate(&dev->mt76, sband, mcs,
-+					    mode == MT_PHY_TYPE_CCK);
-+
- 		if (mcs >= sband->n_bitrates)
- 			return -EINVAL;
- 
-@@ -747,10 +749,18 @@ mt7996_mcu_update_tx_rate(struct mt7996_
- 		break;
- 	case MT_PHY_TYPE_HT:
- 	case MT_PHY_TYPE_HT_GF:
--		if (!nss || mcs > 7 || nss > 4)
--			return -EINVAL;
-+		/* the RX rate is the HT MCS index, the TX rate per stream */
-+		if (rx) {
-+			if (mcs > 31)
-+				return -EINVAL;
-+		} else {
-+			if (!nss || mcs > 7 || nss > 4)
-+				return -EINVAL;
-+
-+			mcs += (nss - 1) * 8;
-+		}
- 
--		rate.mcs = mcs + (nss - 1) * 8;
-+		rate.mcs = mcs;
- 		rate.flags = RATE_INFO_FLAGS_MCS;
- 		if (gi)
- 			rate.flags |= RATE_INFO_FLAGS_SHORT_GI;
-@@ -795,7 +805,7 @@ mt7996_mcu_update_tx_rate(struct mt7996_
- 		return -EINVAL;
- 	}
- 
--	switch (mcu_rate->tx_bw) {
-+	switch (bw) {
- 	case IEEE80211_STA_RX_BW_20:
- 		rate.bw = RATE_INFO_BW_20;
- 		break;
-@@ -820,11 +830,36 @@ mt7996_mcu_update_tx_rate(struct mt7996_
- 		rate.he_ru_alloc = NL80211_RATE_INFO_HE_RU_ALLOC_106;
- 	}
- 
--	wcid->rate = rate;
-+	*cache = rate;
- 
+@@ -886,6 +886,86 @@ mt7996_mcu_tx_rate_parse(struct rate_inf
  	return 0;
  }
  
-+static int
-+mt7996_mcu_update_tx_rate(struct mt7996_dev *dev, struct mt76_wcid *wcid,
-+			  struct all_sta_trx_rate *mcu_rate)
++static bool
++mt7996_mcu_wcid_has_ht(struct mt76_wcid *wcid)
 +{
-+	return mt7996_mcu_update_rate(dev, wcid, &wcid->rate,
-+				      mcu_rate->tx_mode, mcu_rate->tx_mcs,
-+				      mcu_rate->tx_nss, mcu_rate->tx_stbc,
-+				      mcu_rate->tx_gi, mcu_rate->tx_bw, false);
++	struct ieee80211_link_sta *link_sta;
++	struct ieee80211_sta *sta;
++	bool ret = false;
++
++	sta = wcid_to_sta(wcid);
++	if (!sta)
++		return false;
++
++	rcu_read_lock();
++	link_sta = rcu_dereference(sta->link[wcid->link_id]);
++	if (link_sta)
++		ret = link_sta->ht_cap.ht_supported ||
++		      link_sta->he_cap.has_he;
++	rcu_read_unlock();
++
++	return ret;
 +}
 +
++/* The RX fields use the RX vector encoding: convert them to the encoding of
++ * the TX fields, and parse them as a TX rate.
++ */
 +static int
 +mt7996_mcu_update_rx_rate(struct mt7996_dev *dev, struct mt76_wcid *wcid,
-+			  struct all_sta_trx_rate *mcu_rate)
++			  struct ieee80211_supported_band *sband,
++			  const struct all_sta_trx_rate *mcu_rate)
 +{
++	struct all_sta_trx_rate rx = {
++		.tx_mode = mcu_rate->rx_mode,
++		.tx_stbc = mcu_rate->rx_stbc,
++		.tx_gi = mcu_rate->rx_gi,
++		.tx_bw = mcu_rate->rx_bw,
++		.tx_mcs = mcu_rate->rx_rate,
++		.tx_nss = mcu_rate->rx_nsts + 1, /* counted from 0 */
++	};
 +	struct mt7996_sta_link *msta_link;
++	struct rate_info *rate;
++	int idx;
 +
 +	msta_link = container_of(wcid, struct mt7996_sta_link, wcid);
++	rate = &msta_link->rx_rate;
 +
-+	/* as in the RX vector, rx_nsts counts the streams from 0 */
-+	return mt7996_mcu_update_rate(dev, wcid, &msta_link->rx_rate,
-+				      mcu_rate->rx_mode, mcu_rate->rx_rate,
-+				      mcu_rate->rx_nsts + 1, mcu_rate->rx_stbc,
-+				      mcu_rate->rx_gi, mcu_rate->rx_bw, true);
++	switch (rx.tx_mode) {
++	case MT_PHY_TYPE_CCK:
++	case MT_PHY_TYPE_OFDM:
++		/* Before the first data frame the firmware reports a legacy
++		 * rate.  Ignore that placeholder while the cache is empty.
++		 */
++		if (!rate->legacy && !rate->flags &&
++		    mt7996_mcu_wcid_has_ht(wcid))
++			return 0;
++
++		/* a hardware rate value */
++		idx = mt76_get_rate(&dev->mt76, sband, rx.tx_mcs,
++				    rx.tx_mode == MT_PHY_TYPE_CCK);
++		if (rx.tx_mode == MT_PHY_TYPE_OFDM &&
++		    sband->band == NL80211_BAND_2GHZ) {
++			if (idx < 4)
++				return -EINVAL;
++
++			idx -= 4;
++		}
++		rx.tx_mcs = idx;
++		break;
++	case MT_PHY_TYPE_HT:
++	case MT_PHY_TYPE_HT_GF:
++		/* the full HT MCS index */
++		rx.tx_nss = rx.tx_mcs / 8 + 1;
++		rx.tx_mcs %= 8;
++		rx.tx_stbc = 0;
++		break;
++	default:
++		break;
++	}
++
++	return mt7996_mcu_tx_rate_parse(rate, sband, &rx);
 +}
 +
  static void
- mt7996_mcu_rx_all_sta_info_event(struct mt7996_dev *dev, struct sk_buff *skb)
- {
-@@ -881,6 +916,11 @@ mt7996_mcu_rx_all_sta_info_event(struct
- 							      &res->rate[i]))
- 					dev_err(dev->mt76.dev,
- 						"Failed to update TX rate\n");
-+				if (wcid->sta &&
-+				    mt7996_mcu_update_rx_rate(dev, wcid,
-+							      &res->rate[i]))
-+					dev_err(dev->mt76.dev,
-+						"Failed to update RX rate\n");
- 				break;
- 			}
+ mt7996_mcu_update_tx_rate(struct mt7996_dev *dev, struct mt76_wcid *wcid,
+ 			  const struct all_sta_trx_rate *mcu_rate)
+@@ -906,6 +986,10 @@ mt7996_mcu_update_tx_rate(struct mt7996_
  
+ 	if (mt7996_mcu_tx_rate_parse(&wcid->rate, sband, mcu_rate))
+ 		dev_err(dev->mt76.dev, "Failed to update TX rate\n");
++
++	if (is_mt7990(&dev->mt76) &&
++	    mt7996_mcu_update_rx_rate(dev, wcid, sband, mcu_rate))
++		dev_err(dev->mt76.dev, "Failed to update RX rate\n");
+ }
+ 
+ static struct ieee80211_sta *
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -306,6 +306,8 @@ struct mt7996_sta_link {
+@@ -301,6 +301,8 @@ struct mt7996_sta_link {
  	int ack_signal;
  	struct ewma_avg_signal avg_ack_signal;
  
 +	struct rate_info rx_rate;
 +
- 	unsigned long changed;
+ 	u64 airtime_tx;
+ 	u64 airtime_rx;
  
- 	struct mt76_connac_sta_key_conf bip;

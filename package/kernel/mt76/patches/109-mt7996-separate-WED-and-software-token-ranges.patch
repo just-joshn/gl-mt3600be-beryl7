@@ -23,15 +23,9 @@ mt7915; count only tokens inside the WED range in wed_token_count]
 Assisted-by: Codex:gpt-5.6-sol
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/mmio.c   | 6 ++++--
- mt7996/mt7996.h | 2 +-
- wed.c           | 6 +++++-
- tx.c            | 5 ++++-
- 4 files changed, 14 insertions(+), 5 deletions(-)
-
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
-@@ -679,7 +679,7 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -692,7 +692,7 @@ int mt7996_mmio_wed_init(struct mt7996_d
  	}
  
  	wed->wlan.nbuf = tx_token_size;
@@ -40,7 +34,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed->wlan.hif2 = hif2;
  
  	wed->wlan.amsdu_max_subframes = 8;
-@@ -703,6 +703,8 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -717,6 +717,8 @@ int mt7996_mmio_wed_init(struct mt7996_d
  		dev->mt76.rx_token_size = tx_token_size + rx_token_size;
  	}
  
@@ -49,7 +43,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	*irq = wed->irq;
  	dev->mt76.dma_dev = wed->dev;
  
-@@ -915,7 +917,7 @@ struct mt7996_dev *mt7996_mmio_probe(str
+@@ -930,7 +932,7 @@ struct mt7996_dev *mt7996_mmio_probe(str
  		.survey_flags = SURVEY_INFO_TIME_TX |
  				SURVEY_INFO_TIME_RX |
  				SURVEY_INFO_TIME_BSS_RX,
@@ -60,7 +54,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		.rx_skb = mt7996_queue_rx_skb,
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -92,9 +92,9 @@
+@@ -104,9 +104,9 @@
  #define MT7996_EEPROM_SIZE		7680
  #define MT7996_EEPROM_BLOCK_SIZE	16
  #define MT7996_EXT_EEPROM_BLOCK_SIZE	1024
@@ -71,9 +65,30 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  #define MT7996_CFEND_RATE_DEFAULT	0x49	/* OFDM 24M */
  #define MT7996_CFEND_RATE_11B		0x03	/* 11B LP, 11M */
+--- a/tx.c
++++ b/tx.c
+@@ -1174,7 +1174,8 @@ int mt76_token_consume(struct mt76_dev *
+ 
+ #ifdef CONFIG_NET_MEDIATEK_SOC_WED
+ 	if (mtk_wed_device_active(&dev->mmio.wed) &&
+-	    token >= dev->mmio.wed.wlan.token_start)
++	    token >= dev->mmio.wed.wlan.token_start &&
++	    token < dev->mmio.wed.wlan.token_start + dev->mmio.wed.wlan.nbuf)
+ 		dev->wed_token_count++;
+ #endif
+ 
+@@ -1225,6 +1226,8 @@ mt76_token_release(struct mt76_dev *dev,
+ #ifdef CONFIG_NET_MEDIATEK_SOC_WED
+ 		if (mtk_wed_device_active(&dev->mmio.wed) &&
+ 		    token >= dev->mmio.wed.wlan.token_start &&
++		    token < dev->mmio.wed.wlan.token_start +
++			    dev->mmio.wed.wlan.nbuf &&
+ 		    --dev->wed_token_count == 0)
+ 			wake_up(&dev->tx_wait);
+ #endif
 --- a/wed.c
 +++ b/wed.c
-@@ -88,7 +88,11 @@ int mt76_wed_offload_enable(struct mtk_w
+@@ -106,7 +106,11 @@ int mt76_wed_offload_enable(struct mtk_w
  	struct mt76_dev *dev = mt76_wed_to_dev(wed);
  
  	spin_lock_bh(&dev->token_lock);
@@ -86,24 +101,3 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	spin_unlock_bh(&dev->token_lock);
  
  	return !wait_event_timeout(dev->tx_wait, !dev->wed_token_count, HZ);
---- a/tx.c
-+++ b/tx.c
-@@ -969,7 +969,8 @@ int mt76_token_consume(struct mt76_dev *
- 
- #ifdef CONFIG_NET_MEDIATEK_SOC_WED
- 	if (mtk_wed_device_active(&dev->mmio.wed) &&
--	    token >= dev->mmio.wed.wlan.token_start)
-+	    token >= dev->mmio.wed.wlan.token_start &&
-+	    token < dev->mmio.wed.wlan.token_start + dev->mmio.wed.wlan.nbuf)
- 		dev->wed_token_count++;
- #endif
- 
-@@ -1020,6 +1021,8 @@ mt76_token_release(struct mt76_dev *dev,
- #ifdef CONFIG_NET_MEDIATEK_SOC_WED
- 		if (mtk_wed_device_active(&dev->mmio.wed) &&
- 		    token >= dev->mmio.wed.wlan.token_start &&
-+		    token < dev->mmio.wed.wlan.token_start +
-+			    dev->mmio.wed.wlan.nbuf &&
- 		    --dev->wed_token_count == 0)
- 			wake_up(&dev->tx_wait);
- #endif

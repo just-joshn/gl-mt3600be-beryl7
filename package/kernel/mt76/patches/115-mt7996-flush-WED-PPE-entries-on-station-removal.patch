@@ -21,10 +21,13 @@ path.
 
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase; flush before the new teardown of the station records]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
 --- a/mt7996/mac.c
 +++ b/mt7996/mac.c
-@@ -2528,6 +2528,17 @@ mt7996_mac_full_reset(struct mt7996_dev
+@@ -2856,6 +2856,17 @@ mt7996_mac_full_reset(struct mt7996_dev
  	dev->mld_remap_idx_mask = 0;
  
  	ieee80211_iterate_stations_atomic(hw, mt7996_mac_reset_sta_iter, dev);
@@ -44,7 +47,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  						   IEEE80211_IFACE_SKIP_SDATA_NOT_IN_DRIVER,
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -1962,11 +1962,43 @@ mt7996_mac_sta_links_bss_add(struct mt79
+@@ -3088,6 +3088,37 @@ mt7996_mac_sta_links_stats_reset(struct
  	}
  }
  
@@ -82,25 +85,19 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int
  mt7996_mac_sta_change_links(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
  			    struct ieee80211_sta *sta, u16 old_links,
- 			    u16 new_links)
- {
-+	struct mt7996_sta *msta = (struct mt7996_sta *)sta->drv_priv;
- 	struct mt7996_dev *dev = mt7996_hw_dev(hw);
- 	unsigned long add = new_links & ~old_links;
- 	unsigned long rem = old_links & ~new_links;
-@@ -1976,6 +2008,7 @@ mt7996_mac_sta_change_links(struct ieee8
- 
+@@ -3105,6 +3136,7 @@ mt7996_mac_sta_change_links(struct ieee8
+ 	mt7996_mac_sta_links_stats_reset(dev, sta, rem);
  	mt7996_mac_sta_links_reset(dev, vif, sta, rem);
  	mt7996_mac_sta_remove_links(dev, vif, sta, rem, false);
 +	mt7996_mac_sta_flush_wed(dev, msta, rem);
  	mt7996_mac_sta_links_bss_add(dev, vif, sta, add);
  	ret = mt7996_mac_sta_add_links(dev, vif, sta, add);
  	if (ret)
-@@ -2002,6 +2035,7 @@ mt7996_mac_sta_remove(struct mt7996_dev
- 	int i;
+@@ -3146,6 +3178,7 @@ mt7996_mac_sta_remove(struct mt7996_dev
+ 	}
+ 	WRITE_ONCE(msta_link->twt.flowid_mask, 0);
  
- 	mutex_lock(&dev->mt76.mutex);
 +	mt7996_mac_sta_flush_wed(dev, msta, ~0UL);
+ 	mt7996_mac_sta_rec_teardown(dev, vif, sta);
  	for (i = 0; i < ARRAY_SIZE(msta->link); i++)
  		mt7996_mac_sta_remove_link(dev, sta, i, true);
- 	mutex_unlock(&dev->mt76.mutex);

@@ -20,12 +20,9 @@ Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/671c2416d6219beb19abbb0
 Assisted-by: Codex:gpt-5.6-sol
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/init.c | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-
 --- a/mt7996/init.c
 +++ b/mt7996/init.c
-@@ -656,7 +656,7 @@ void mt7996_mac_init(struct mt7996_dev *
+@@ -727,7 +727,7 @@ void mt7996_mac_init(struct mt7996_dev *
  		mt7996_mcu_set_rro(dev, UNI_RRO_SET_BYPASS_MODE,
  				   is_mt7996(&dev->mt76) ? 1 : 2);
  		mt7996_mcu_set_rro(dev, UNI_RRO_SET_TXFREE_PATH,

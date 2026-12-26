@@ -16,7 +16,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/mt7996/mmio.c
 +++ b/mt7996/mmio.c
-@@ -661,6 +661,12 @@ int mt7996_mmio_wed_init(struct mt7996_d
+@@ -674,6 +674,12 @@ int mt7996_mmio_wed_init(struct mt7996_d
  						 MT_RXQ_RING_BASE(0) +
  						 MT7996_RXQ_TXFREE0 * MT_RING_SIZE;
  			wed->wlan.txfree_tbit = ffs(MT_INT_RX_TXFREE_MAIN) - 1;

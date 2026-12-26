@@ -23,10 +23,13 @@ before it and failing the PN check.
 
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase; take the new lock of the pending A-MSDU]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
 --- a/dma.c
 +++ b/dma.c
-@@ -1112,6 +1112,14 @@ int mt76_dma_rx_poll(struct napi_struct
+@@ -1114,6 +1114,14 @@ int mt76_dma_rx_poll(struct napi_struct
  
  	do {
  		cur = mt76_dma_rx_process(dev, &dev->q_rx[qid], budget - done);
@@ -41,17 +44,25 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mt76_rx_poll_complete(dev, qid, napi);
  		done += cur;
  	} while (cur && done < budget);
-@@ -1227,6 +1235,7 @@ void mt76_dma_cleanup(struct mt76_dev *d
+@@ -1229,6 +1237,7 @@ void mt76_dma_cleanup(struct mt76_dev *d
  	for (i = 0; i < ARRAY_SIZE(dev->q_mcu); i++)
  		mt76_dma_tx_cleanup(dev, dev->q_mcu[i], true);
  
 +	hrtimer_cancel(&dev->rx_amsdu_timer);
- 	for (i = 0; i < ARRAY_SIZE(dev->napi); i++) {
- 		if (test_bit(NAPI_STATE_LISTED, &dev->napi[i].state))
- 			netif_napi_del(&dev->napi[i]);
+ 	mt76_for_each_q_rx(dev, i) {
+ 		struct mt76_queue *q = &dev->q_rx[i];
+ 
 --- a/mac80211.c
 +++ b/mac80211.c
-@@ -666,6 +666,19 @@ int mt76_create_page_pool(struct mt76_de
+@@ -619,6 +619,7 @@ mt76_rx_amsdu_detach(struct mt76_phy *ph
+ 
+ 	phy->rx_amsdu[q].head = NULL;
+ 	phy->rx_amsdu[q].tail = NULL;
++	phy->rx_amsdu[q].since = 0;
+ 
+ 	return skb;
+ }
+@@ -730,6 +731,19 @@ int mt76_create_page_pool(struct mt76_de
  }
  EXPORT_SYMBOL_GPL(mt76_create_page_pool);
  
@@ -71,7 +82,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  struct mt76_dev *
  mt76_alloc_device(struct device *pdev, unsigned int size,
  		  const struct ieee80211_ops *ops,
-@@ -727,6 +740,9 @@ mt76_alloc_device(struct device *pdev, u
+@@ -792,6 +806,9 @@ mt76_alloc_device(struct device *pdev, u
  	INIT_LIST_HEAD(&dev->sta_poll_list);
  	spin_lock_init(&dev->sta_poll_lock);
  
@@ -81,7 +92,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	INIT_LIST_HEAD(&dev->txwi_cache);
  	INIT_LIST_HEAD(&dev->rxwi_cache);
  	dev->token_size = dev->drv->token_size;
-@@ -822,6 +838,7 @@ EXPORT_SYMBOL_GPL(mt76_unregister_device
+@@ -891,6 +908,7 @@ EXPORT_SYMBOL_GPL(mt76_unregister_device
  
  void mt76_free_device(struct mt76_dev *dev)
  {
@@ -89,7 +100,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	mt76_worker_teardown(&dev->tx_worker);
  	if (dev->wq) {
  		destroy_workqueue(dev->wq);
-@@ -889,6 +906,11 @@ struct mt76_phy *mt76_vif_phy(struct iee
+@@ -963,6 +981,11 @@ struct mt76_phy *mt76_vif_phy(struct iee
  }
  EXPORT_SYMBOL_GPL(mt76_vif_phy);
  
@@ -100,16 +111,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +
  static void mt76_rx_release_amsdu(struct mt76_phy *phy, enum mt76_rxq_id q)
  {
- 	struct sk_buff *skb = phy->rx_amsdu[q].head;
-@@ -898,6 +920,7 @@ static void mt76_rx_release_amsdu(struct
- 
- 	phy->rx_amsdu[q].head = NULL;
- 	phy->rx_amsdu[q].tail = NULL;
-+	phy->rx_amsdu[q].since = 0;
- 
- 	/*
- 	 * Validate if the amsdu has a proper first subframe.
-@@ -950,12 +973,43 @@ static void mt76_rx_release_burst(struct
+ 	struct sk_buff *skb = mt76_rx_amsdu_detach(phy, q);
+@@ -1038,12 +1061,49 @@ static void mt76_rx_release_burst(struct
  	} else {
  		*phy->rx_amsdu[q].tail = skb;
  		phy->rx_amsdu[q].tail = &skb->next;
@@ -129,8 +132,12 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +		struct mt76_phy *phy = dev->phys[i];
 +		u64 elapsed;
 +
-+		if (!phy || !phy->rx_amsdu[q].head)
++		if (!phy)
 +			continue;
++
++		spin_lock(&phy->rx_amsdu[q].lock);
++		if (!phy->rx_amsdu[q].head)
++			goto unlock;
 +
 +		if (!phy->rx_amsdu[q].since)
 +			phy->rx_amsdu[q].since = now;
@@ -140,6 +147,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +			mt76_rx_release_amsdu(phy, q);
 +		else
 +			wait = min_t(u64, wait, MT76_RX_AMSDU_WAIT_NS - elapsed);
++unlock:
++		spin_unlock(&phy->rx_amsdu[q].lock);
 +	}
 +
 +	if (wait == U64_MAX)
@@ -155,15 +164,15 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	struct mt76_rx_status *status = (struct mt76_rx_status *)skb->cb;
 --- a/mt76.h
 +++ b/mt76.h
-@@ -941,6 +941,7 @@ struct mt76_phy {
- 		struct sk_buff *head;
+@@ -1040,6 +1040,7 @@ struct mt76_phy {
  		struct sk_buff **tail;
  		u16 seqno;
+ 		u16 wcid_idx;
 +		u64 since;
  	} rx_amsdu[__MT_RXQ_MAX];
  
  	struct mt76_freq_range_power *frp;
-@@ -987,6 +988,8 @@ struct mt76_dev {
+@@ -1086,6 +1087,8 @@ struct mt76_dev {
  	struct net_device *tx_napi_dev;
  	spinlock_t rx_lock;
  	struct napi_struct napi[__MT_RXQ_MAX];
@@ -172,7 +181,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	struct sk_buff_head rx_skb[__MT_RXQ_MAX];
  	struct tasklet_struct irq_tasklet;
  
-@@ -1576,6 +1579,7 @@ static inline bool mt76_is_testmode_skb(
+@@ -1689,6 +1692,7 @@ static inline bool mt76_is_testmode_skb(
  }
  
  void mt76_rx(struct mt76_dev *dev, enum mt76_rxq_id q, struct sk_buff *skb);

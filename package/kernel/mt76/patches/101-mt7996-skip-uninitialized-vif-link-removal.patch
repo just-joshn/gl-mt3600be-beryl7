@@ -31,12 +31,9 @@ the mlink->wcid dereference and set link_id after the check]
 Assisted-by: Codex:gpt-5.6-sol
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/main.c | 7 ++++++-
- 1 file changed, 6 insertions(+), 1 deletion(-)
-
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -469,8 +469,13 @@ void mt7996_vif_link_remove(struct mt76_
+@@ -825,8 +825,13 @@ void mt7996_vif_link_remove(struct mt76_
  	struct mt7996_vif_link *link = container_of(mlink, struct mt7996_vif_link, mt76);
  	struct mt7996_vif *mvif = (struct mt7996_vif *)vif->drv_priv;
  	struct mt7996_sta_link *msta_link = &link->msta_link;

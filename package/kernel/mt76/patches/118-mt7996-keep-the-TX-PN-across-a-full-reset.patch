@@ -16,17 +16,14 @@ then keep their association over a full reset.
 
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase onto mt7996_vif_link_set_key()]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
- mt7996/mac.c    | 63 +++++++++++++++++++++++++++++++++++++++++++++++++
- mt7996/main.c   |  4 ++++
- mt7996/mt7996.h |  5 ++++
- mt7996/regs.h   | 15 ++++++++++++
- 4 files changed, 87 insertions(+)
-
 --- a/mt7996/mac.c
 +++ b/mt7996/mac.c
-@@ -72,6 +72,67 @@ u32 mt7996_mac_wtbl_lmac_addr(struct mt7
- 	return MT_WTBL_LMAC_OFFS(wcid, dw);
+@@ -54,6 +54,67 @@ static struct mt76_wcid *mt7996_rx_get_w
+ 	return &msta_link->wcid;
  }
  
 +static u32 mt7996_mac_wtbl_umac_addr(struct mt7996_dev *dev, u16 wcid, u8 dw)
@@ -92,8 +89,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +
  static void mt7996_mac_sta_poll(struct mt7996_dev *dev)
  {
- 	static const u8 ac_to_tid[] = {
-@@ -2479,6 +2540,7 @@ mt7996_mac_full_reset(struct mt7996_dev
+ 	u16 sta_list[MT7996_PER_STA_INFO_MAX_NUM];
+@@ -2815,6 +2876,7 @@ mt7996_mac_full_reset(struct mt7996_dev
  	int i;
  
  	dev->recovery.hw_full_reset = true;
@@ -101,26 +98,26 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	set_bit(MT76_RESTART, &dev->mphy.state);
  	set_bit(MT76_MCU_RESET, &dev->mphy.state);
-@@ -3022,6 +3084,7 @@ void mt7996_mac_work(struct work_struct
- 		mphy->mac_work_count = 0;
+@@ -3491,6 +3553,7 @@ void mt7996_mac_work(struct work_struct
  
  		mt7996_mac_update_stats(phy);
+ 		mt7996_mac_update_ple_stats(phy->dev);
 +		mt7996_mac_save_tx_pn(phy);
  
  		mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_RATE);
- 		if (mtk_wed_device_active(&phy->dev->mt76.mmio.wed)) {
+ 		if (mt7996_mac_work_first_band(phy)) {
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -268,6 +268,8 @@ mt7996_set_hw_key(struct ieee80211_hw *h
- 	err = mt7996_mcu_add_key(&dev->mt76, link, key,
- 				 MCU_WMWA_UNI_CMD(STA_REC_UPDATE),
- 				 &msta_link->wcid, cmd);
-+	if (!err && cmd == SET_KEY && !is_bigtk && dev->recovery.restore_tx_pn)
-+		mt7996_mac_restore_tx_pn(dev, msta_link);
+@@ -370,6 +370,8 @@ mt7996_vif_link_set_key(struct ieee80211
+ 		*wcid_keyidx = idx;
+ 		if (pairwise)
+ 			mt7996_sta_pair_key_idx_set(dev, msta, cmd, idx);
++		if (!is_bigtk && dev->recovery.restore_tx_pn)
++			mt7996_mac_restore_tx_pn(dev, msta_link);
+ 	}
  
  	/* remove and add beacon in order to enable beacon protection */
- 	if (cmd == SET_KEY && is_bigtk && link_conf->enable_beacon) {
-@@ -3111,6 +3113,8 @@ mt7996_reconfig_complete(struct ieee8021
+@@ -4845,6 +4847,8 @@ mt7996_reconfig_complete(struct ieee8021
  	struct mt7996_dev *dev = mt7996_hw_dev(hw);
  	struct mt7996_phy *phy;
  
@@ -131,7 +128,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		ieee80211_queue_delayed_work(hw, &phy->mt76->mac_work,
 --- a/mt7996/mt7996.h
 +++ b/mt7996/mt7996.h
-@@ -306,6 +306,8 @@ struct mt7996_sta_link {
+@@ -309,6 +309,8 @@ struct mt7996_sta_link {
  
  	struct mt76_connac_sta_key_conf bip;
  
@@ -139,17 +136,17 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +
  	struct {
  		u8 flowid_mask;
- 		struct mt7996_twt_flow flow[MT7996_MAX_STA_TWT_AGRT];
-@@ -510,6 +512,7 @@ struct mt7996_dev {
+ 		u8 btwt_mask;
+@@ -724,6 +726,7 @@ struct mt7996_dev {
  		u32 wa_reset_count;
  		u32 wm_reset_count;
- 		bool hw_full_reset:1;
-+		bool restore_tx_pn:1;
- 		bool hw_init_done:1;
- 		bool restart:1;
+ 		bool hw_full_reset;
++		bool restore_tx_pn;
+ 		bool hw_init_done;
+ 		bool restart;
  	} recovery;
-@@ -984,6 +987,8 @@ void mt7996_mac_write_txwi(struct mt7996
- 			   unsigned int link_id);
+@@ -1335,6 +1338,8 @@ void mt7996_mac_write_txwi(struct mt7996
+ 			   unsigned int link_id, bool fixed_link);
  void mt7996_mac_update_beacons(struct mt7996_phy *phy);
  void mt7996_mac_set_coverage_class(struct mt7996_phy *phy);
 +void mt7996_mac_restore_tx_pn(struct mt7996_dev *dev,
@@ -159,7 +156,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  void mt7996_mac_dump_work(struct work_struct *work);
 --- a/mt7996/regs.h
 +++ b/mt7996/regs.h
-@@ -379,6 +379,21 @@ enum offs_rev {
+@@ -407,6 +407,21 @@ enum offs_rev {
  						 FIELD_PREP(MT_WTBL_LMAC_ID, _id) | \
  						 FIELD_PREP(MT_WTBL_LMAC_DW, _dw))
  

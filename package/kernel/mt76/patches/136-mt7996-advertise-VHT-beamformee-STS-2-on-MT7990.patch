@@ -30,12 +30,9 @@ Link: https://github.com/openwrt/mt76/pull/1153
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/init.c | 2 ++
- 1 file changed, 2 insertions(+)
-
 --- a/mt7996/init.c
 +++ b/mt7996/init.c
-@@ -1351,6 +1351,8 @@ void mt7996_set_stream_vht_txbf_caps(str
+@@ -1440,6 +1440,8 @@ void mt7996_set_stream_vht_txbf_caps(str
  
  	if (is_mt7992(phy->mt76->dev))
  		*cap |= FIELD_PREP(IEEE80211_VHT_CAP_BEAMFORMEE_STS_MASK, 4);

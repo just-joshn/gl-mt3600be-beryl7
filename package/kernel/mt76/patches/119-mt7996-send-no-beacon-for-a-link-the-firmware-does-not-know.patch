@@ -16,12 +16,9 @@ firmware.
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
- mt7996/mcu.c | 4 ++++
- 1 file changed, 4 insertions(+)
-
 --- a/mt7996/mcu.c
 +++ b/mt7996/mcu.c
-@@ -3813,6 +3813,10 @@ int mt7996_mcu_add_beacon(struct ieee802
+@@ -7698,6 +7698,10 @@ mt7996_mcu_beacon_upload(struct ieee8021
  	if (!link_conf->csa_active)
  		link->csa_bcn_uploaded = false;
  
