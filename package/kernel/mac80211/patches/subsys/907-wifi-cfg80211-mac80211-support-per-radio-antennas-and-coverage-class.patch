@@ -22,7 +22,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/include/net/cfg80211.h
 +++ b/include/net/cfg80211.h
-@@ -6204,12 +6204,17 @@ struct wiphy_iftype_akm_suites {
+@@ -6809,12 +6809,17 @@ struct wiphy_iftype_akm_suites {
   *	%NL80211_TX_POWER_AUTOMATIC (default) = no limit
   * @tx_power_level: TX power limit of the radio in mBm, unless
   *	@tx_power_setting is %NL80211_TX_POWER_AUTOMATIC
@@ -42,7 +42,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  /**
 --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -3668,8 +3668,13 @@ static int ieee80211_set_wiphy_params(st
+@@ -4109,8 +4109,13 @@ static int ieee80211_set_wiphy_params(st
  	    (changed & WIPHY_PARAM_DYN_ACK)) {
  		s16 coverage_class;
  
@@ -58,7 +58,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		err = drv_set_coverage_class(local, radio_idx,
  					     coverage_class);
  
-@@ -4960,10 +4965,21 @@ static int ieee80211_set_antenna(struct
+@@ -5625,10 +5630,21 @@ static int ieee80211_set_antenna(struct
  	struct ieee80211_local *local = wiphy_priv(wiphy);
  	int ret;
  
@@ -83,7 +83,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/net/mac80211/driver-ops.h
 +++ b/net/mac80211/driver-ops.h
-@@ -769,15 +769,16 @@ static inline void drv_channel_switch(st
+@@ -771,15 +771,16 @@ static inline void drv_channel_switch(st
  }
  
  
@@ -105,7 +105,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/net/mac80211/trace.h
 +++ b/net/mac80211/trace.h
-@@ -1327,12 +1327,14 @@ DEFINE_EVENT(chanswitch_evt, drv_channel
+@@ -1393,12 +1393,14 @@ DEFINE_EVENT(chanswitch_evt, drv_channel
  );
  
  TRACE_EVENT(drv_set_antenna,
@@ -122,7 +122,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		__field(u32, tx_ant)
  		__field(u32, rx_ant)
  		__field(int, ret)
-@@ -1340,14 +1342,16 @@ TRACE_EVENT(drv_set_antenna,
+@@ -1406,14 +1408,16 @@ TRACE_EVENT(drv_set_antenna,
  
  	TP_fast_assign(
  		LOCAL_ASSIGN;
@@ -143,7 +143,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/net/mac80211/util.c
 +++ b/net/mac80211/util.c
-@@ -1981,6 +1981,12 @@ int ieee80211_reconfig(struct ieee80211_
+@@ -2020,6 +2020,12 @@ int ieee80211_reconfig(struct ieee80211_
  
  	/* reset coverage class */
  	drv_set_coverage_class(local, -1, hw->wiphy->coverage_class);
@@ -158,7 +158,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	ieee80211_mod_tpt_led_trig(local,
 --- a/net/wireless/nl80211.c
 +++ b/net/wireless/nl80211.c
-@@ -4215,33 +4215,80 @@ static int nl80211_set_channel(struct sk
+@@ -4313,33 +4313,80 @@ static int nl80211_set_channel(struct sk
  	return __nl80211_set_channel(rdev, netdev, info, link_id);
  }
  
@@ -247,7 +247,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	return 0;
  }
-@@ -4645,6 +4692,13 @@ static int nl80211_set_wiphy(struct sk_b
+@@ -4743,6 +4790,13 @@ static int nl80211_set_wiphy(struct sk_b
  			rdev->wiphy.txq_limit = old_txq_limit;
  			rdev->wiphy.txq_memory_limit = old_txq_memory_limit;
  			rdev->wiphy.txq_quantum = old_txq_quantum;
@@ -263,7 +263,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		kfree(old_radio_rts_threshold);
 --- a/net/wireless/rdev-ops.h
 +++ b/net/wireless/rdev-ops.h
-@@ -867,7 +867,7 @@ static inline int rdev_set_antenna(struc
+@@ -868,7 +868,7 @@ static inline int rdev_set_antenna(struc
  {
  	int ret;
  	trace_rdev_set_antenna(&rdev->wiphy, radio_idx, tx_ant, rx_ant);

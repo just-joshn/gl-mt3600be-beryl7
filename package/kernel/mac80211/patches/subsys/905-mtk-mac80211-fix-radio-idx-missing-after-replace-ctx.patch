@@ -15,7 +15,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/net/mac80211/chan.c
 +++ b/net/mac80211/chan.c
-@@ -1436,11 +1436,13 @@ static struct ieee80211_chanctx *
+@@ -1466,11 +1466,13 @@ static struct ieee80211_chanctx *
  ieee80211_replace_chanctx(struct ieee80211_local *local,
  			  const struct ieee80211_chan_req *chanreq,
  			  enum ieee80211_chanctx_mode mode,
@@ -30,7 +30,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (!curr_ctx ||
  	    curr_ctx->replace_state == IEEE80211_CHANCTX_WILL_BE_REPLACED ||
-@@ -1490,7 +1492,19 @@ ieee80211_replace_chanctx(struct ieee802
+@@ -1520,7 +1522,19 @@ ieee80211_replace_chanctx(struct ieee802
  	    ieee80211_chanctx_num_reserved(local, curr_ctx) != 0)
  		return ERR_PTR(-EBUSY);
  
@@ -51,7 +51,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	if (!new_ctx)
  		return ERR_PTR(-ENOMEM);
  
-@@ -1562,7 +1576,8 @@ int ieee80211_link_reserve_chanctx(struc
+@@ -1592,7 +1606,8 @@ int ieee80211_link_reserve_chanctx(struc
  							false, radio_idx);
  		else
  			new_ctx = ieee80211_replace_chanctx(local, chanreq,

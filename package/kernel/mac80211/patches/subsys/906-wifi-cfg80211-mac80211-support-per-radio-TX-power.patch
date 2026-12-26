@@ -24,7 +24,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/include/net/cfg80211.h
 +++ b/include/net/cfg80211.h
-@@ -6200,10 +6200,16 @@ struct wiphy_iftype_akm_suites {
+@@ -6805,10 +6805,16 @@ struct wiphy_iftype_akm_suites {
   * @radio_debugfsdir: Pointer to debugfs directory containing the radio-
   *	specific parameters.
   *	NULL (default) = Debugfs directory not created
@@ -43,7 +43,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  /**
 --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -3744,6 +3744,37 @@ static int ieee80211_set_tx_power(struct
+@@ -4185,6 +4185,37 @@ static int ieee80211_set_tx_power(struct
  		return -EINVAL;
  	}
  
@@ -113,7 +113,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/net/wireless/nl80211.c
 +++ b/net/wireless/nl80211.c
-@@ -4231,6 +4231,10 @@ static int nl80211_set_wiphy_radio(struc
+@@ -4329,6 +4329,10 @@ static int nl80211_set_wiphy_radio(struc
  		changed |= WIPHY_PARAM_RTS_THRESHOLD;
  	}
  
@@ -124,7 +124,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	old_rts = rdev->wiphy.radio_cfg[radio_idx].rts_threshold;
  
  	rdev->wiphy.radio_cfg[radio_idx].rts_threshold = rts_threshold;
-@@ -4242,6 +4246,71 @@ static int nl80211_set_wiphy_radio(struc
+@@ -4340,6 +4344,71 @@ static int nl80211_set_wiphy_radio(struc
  	return 0;
  }
  
@@ -196,7 +196,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int nl80211_set_wiphy(struct sk_buff *skb, struct genl_info *info)
  {
  	struct cfg80211_registered_device *rdev = NULL;
-@@ -4315,7 +4384,11 @@ static int nl80211_set_wiphy(struct sk_b
+@@ -4413,7 +4482,11 @@ static int nl80211_set_wiphy(struct sk_b
  		if (radio_idx >= rdev->wiphy.n_radio)
  			return -EINVAL;
  
@@ -209,7 +209,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (info->attrs[NL80211_ATTR_WIPHY_TXQ_PARAMS]) {
-@@ -4385,30 +4458,7 @@ static int nl80211_set_wiphy(struct sk_b
+@@ -4483,30 +4556,7 @@ static int nl80211_set_wiphy(struct sk_b
  	}
  
  	if (info->attrs[NL80211_ATTR_WIPHY_TX_POWER_SETTING]) {

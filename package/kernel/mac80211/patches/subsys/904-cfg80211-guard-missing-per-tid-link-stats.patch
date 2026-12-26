@@ -12,7 +12,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/net/wireless/nl80211.c
 +++ b/net/wireless/nl80211.c
-@@ -8459,7 +8459,7 @@ static void cfg80211_sta_set_mld_sinfo(s
+@@ -8965,7 +8965,7 @@ static void cfg80211_sta_set_mld_sinfo(s
  		init++;
  
  		/* pertid stats accumulate for rx/tx fields */

@@ -43,7 +43,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
 
 --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -1936,6 +1936,9 @@ static int ieee80211_start_ap(struct wip
+@@ -2336,6 +2336,9 @@ static int ieee80211_start_ap(struct wip
  	return 0;
  
  error:

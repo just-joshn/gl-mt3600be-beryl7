@@ -22,18 +22,18 @@ Reported-by: syzbot+878ddc3962f792e9af59@syzkaller.appspotmail.com
 Closes: https://syzkaller.appspot.com/bug?extid=878ddc3962f792e9af59
 Link: https://patch.msgid.link/20260904165614.5e61a4c80b92.I37d68d3f406cb3b90b32e6943418d66070b65197@changeid
 Signed-off-by: Johannes Berg <johannes.berg@intel.com>
+[Josh: rebase onto cfg80211_classify8021d_dscp()]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
- net/wireless/util.c | 26 ++++++++++++++++++++++----
- 1 file changed, 22 insertions(+), 4 deletions(-)
-
 --- a/net/wireless/util.c
 +++ b/net/wireless/util.c
-@@ -988,12 +988,30 @@ unsigned int cfg80211_classify8021d(stru
+@@ -1076,12 +1076,30 @@ unsigned int cfg80211_classify8021d_dscp
  	}
  
  	switch (skb->protocol) {
 -	case htons(ETH_P_IP):
--		dscp = ipv4_get_dsfield(ip_hdr(skb)) & 0xfc;
+-		dsfield = ipv4_get_dsfield(ip_hdr(skb)) & 0xfc;
 +	case htons(ETH_P_IP): {
 +		const struct iphdr *iph;
 +		struct iphdr _iph;
@@ -43,10 +43,10 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
 +		if (!iph)
 +			return 0;
 +
-+		dscp = ipv4_get_dsfield(iph) & 0xfc;
++		dsfield = ipv4_get_dsfield(iph) & 0xfc;
  		break;
 -	case htons(ETH_P_IPV6):
--		dscp = ipv6_get_dsfield(ipv6_hdr(skb)) & 0xfc;
+-		dsfield = ipv6_get_dsfield(ipv6_hdr(skb)) & 0xfc;
 +	}
 +	case htons(ETH_P_IPV6): {
 +		const struct ipv6hdr *ip6h;
@@ -57,7 +57,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
 +		if (!ip6h)
 +			return 0;
 +
-+		dscp = ipv6_get_dsfield(ip6h) & 0xfc;
++		dsfield = ipv6_get_dsfield(ip6h) & 0xfc;
  		break;
 +	}
  	case htons(ETH_P_MPLS_UC):

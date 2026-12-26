@@ -23,7 +23,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
 
 --- a/net/mac80211/tx.c
 +++ b/net/mac80211/tx.c
-@@ -2974,10 +2974,23 @@ static struct sk_buff *ieee80211_build_h
+@@ -3140,10 +3140,23 @@ static struct sk_buff *ieee80211_build_h
  	 */
  	skb = skb_share_check(skb, GFP_ATOMIC);
  	if (unlikely(!skb)) {
@@ -49,7 +49,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
  	hdr.frame_control = fc;
  	hdr.duration_id = 0;
  	hdr.seq_ctrl = 0;
-@@ -3016,10 +3029,8 @@ static struct sk_buff *ieee80211_build_h
+@@ -3182,10 +3195,8 @@ static struct sk_buff *ieee80211_build_h
  		head_need += local->tx_headroom;
  		head_need = max_t(int, 0, head_need);
  		if (ieee80211_skb_resize(sdata, skb, head_need, ENCRYPT_DATA)) {
@@ -61,7 +61,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
  		}
  	}
  
-@@ -3046,16 +3057,6 @@ static struct sk_buff *ieee80211_build_h
+@@ -3212,16 +3223,6 @@ static struct sk_buff *ieee80211_build_h
  
  	skb_reset_mac_header(skb);
  
@@ -78,7 +78,7 @@ Signed-off-by: Johannes Berg <johannes.berg@intel.com>
  	if (likely(!cookie)) {
  		ctrl_flags |= u32_encode_bits(link_id,
  					      IEEE80211_TX_CTRL_MLO_LINK);
-@@ -3079,16 +3080,17 @@ static struct sk_buff *ieee80211_build_h
+@@ -3245,16 +3246,17 @@ static struct sk_buff *ieee80211_build_h
  					     pre_conf_link_id, link_id);
  #endif
  			ret = -EINVAL;
