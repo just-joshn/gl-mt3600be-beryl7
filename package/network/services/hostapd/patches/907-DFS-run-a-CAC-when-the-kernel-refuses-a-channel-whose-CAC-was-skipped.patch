@@ -19,7 +19,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/src/ap/hostapd.c
 +++ b/src/ap/hostapd.c
-@@ -3950,6 +3950,8 @@
+@@ -4023,6 +4023,8 @@ static int hostapd_setup_interface_compl
  					     hapd->iconf),
  				     hostapd_get_oper_centr_freq_seg1_idx(
  					     hapd->iconf))) {
@@ -30,7 +30,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			goto fail;
 --- a/src/ap/dfs.c
 +++ b/src/ap/dfs.c
-@@ -970,6 +970,39 @@
+@@ -970,6 +970,39 @@ int hostapd_handle_dfs(struct hostapd_if
  }
  
  
