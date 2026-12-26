@@ -12,7 +12,7 @@ Without this patch, users might observe traffic stuck in the PSE_OQ of
 a MAC port if the port is under full traffic load and the PHY link goes
 down suddenly.
 
-Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/f7eec2ff2e4fc8ded3439d7805c0aaa030ef9e07/25.12/files/target/linux/mediatek/patches-6.12/999-eth-48-mtk_eth_soc-add-PSE-port-link-handling-for-MAC-ports.patch
+Link: https://github.com/mediatek/mtk-openwrt-feeds/blob/983e81b9b63a90dba593e68678663d01ac1a7e14/25.12/files/target/linux/mediatek/patches-6.12/999-eth-48-mtk_eth_soc-add-PSE-port-link-handling-for-MAC-ports.patch
 Signed-off-by: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
 [plcharriere: restrict it to MTK_XGMAC_V2, which identifies MT7987 in
 this driver; keep the MAC-indexed MTK_FE_GLO_CFG() bank selection, as this
@@ -25,6 +25,10 @@ phylink reopen the ports whose link comes up]
 Assisted-by: Codex:gpt-5.6-sol
 Co-developed-by: Paul-Louis Charrière <plcharriere@gmail.com>
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: update to v2 of MediaTek's patch: close the port in the PSE before
+waiting for it to drain, so that no further packets are queued to it]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
@@ -105,9 +109,9 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	struct mtk_eth *eth = mac->hw;
  
 +	if (MTK_HAS_CAPS(eth->soc->caps, MTK_XGMAC_V2)) {
++		mtk_pse_gdm_enable(mac, false);
 +		if (!test_bit(MTK_RESETTING, &eth->state))
 +			mtk_poll_mac123_idle(mac);
-+		mtk_pse_gdm_enable(mac, false);
 +	}
 +
  	if (!mtk_interface_mode_is_xgmii(mac->hw, interface)) {
@@ -131,7 +135,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
  
  static void mtk_mac_disable_tx_lpi(struct phylink_config *config)
-@@ -4963,6 +5038,8 @@ static void mtk_pending_work(struct work
+@@ -4969,6 +5044,8 @@ static void mtk_pending_work(struct work
  				     eth->dev->pins->default_state);
  	mtk_hw_init(eth, true);
  
@@ -140,7 +144,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* restart DMA and enable IRQs */
  	for (i = 0; i < MTK_MAX_DEVS; i++) {
  		if (!eth->netdev[i] || !test_bit(i, &restart))
-@@ -5957,6 +6034,9 @@ static int mtk_probe(struct platform_dev
+@@ -5964,6 +6041,9 @@ static int mtk_probe(struct platform_dev
  		}
  	}
  
