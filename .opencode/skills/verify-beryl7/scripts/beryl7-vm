@@ -1,0 +1,251 @@
+#!/bin/bash
+# Build this tree's GL-MT3600BE image and drive it in a disposable VM.
+#
+#   beryl7-vm build              build the working tree if needed, print the build ID
+#   beryl7-vm boot [ID]          boot a build (default: the working tree), print the run directory
+#   beryl7-vm doctor RUN         read-only check that the VM is up and runs the working tree
+#   beryl7-vm ssh RUN 'CMD'      run CMD on the router, stdin is passed through
+#   beryl7-vm client RUN 'CMD'   run CMD on a computer wired to the router's LAN
+#   beryl7-vm join RUN SSID KEY  connect the Wi-Fi client, an empty KEY means an open network
+#   beryl7-vm wifi-client RUN 'CMD'  run CMD on the Wi-Fi client
+#   beryl7-vm wan RUN on|off     plug or unplug the WAN cable
+#   beryl7-vm reboot RUN         reboot the router and wait for it
+#   beryl7-vm stop RUN           stop the VM, delete its disk, keep the evidence
+#
+# RUN/transcript.log records every command except doctor, boot and stop, with its output.
+set -euo pipefail
+
+skill=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(git -C "$skill" rev-parse --show-toplevel)
+cache=${BERYL7_VERIFY_CACHE:-$HOME/.cache/beryl7-verify}
+builder=beryl7-verify
+
+die() { echo "beryl7-vm: $*" >&2; exit 1; }
+
+working_tree_commit() (
+	cd "$repo"
+	paths=(. ':!.opencode')
+	[ -n "$(git status --porcelain -- "${paths[@]}")" ] || { git rev-parse HEAD; exit; }
+	index=$(mktemp -d)
+	trap 'rm -rf "$index"' EXIT
+	export GIT_INDEX_FILE=$index/index
+	git read-tree HEAD
+	git add -A -- "${paths[@]}"
+	date=$(git log -1 --format=%cI)
+	GIT_AUTHOR_NAME=verify GIT_AUTHOR_EMAIL=verify@localhost GIT_AUTHOR_DATE=$date \
+	GIT_COMMITTER_NAME=verify GIT_COMMITTER_EMAIL=verify@localhost GIT_COMMITTER_DATE=$date \
+		git commit-tree -p HEAD -m 'working tree under verification' "$(git write-tree)"
+)
+
+builder_up() {
+	container system status >/dev/null 2>&1 || container system start --enable-kernel-install >/dev/null
+	if ! container inspect "$builder" >/dev/null 2>&1; then
+		container volume inspect "$builder" >/dev/null 2>&1 ||
+			container volume create -s 200G "$builder" >/dev/null
+		container run -d --name "$builder" -c $(($(sysctl -n hw.ncpu) - 2)) -m 16G \
+			-v "$builder:/work" debian:trixie sleep infinity >/dev/null
+	fi
+	container start "$builder" >/dev/null 2>&1 || true
+	container exec "$builder" sh -ec '
+		id builder >/dev/null 2>&1 && exit
+		export DEBIAN_FRONTEND=noninteractive
+		apt-get update -qq
+		apt-get install -y -qq build-essential clang flex bison g++ gawk gettext git \
+			libncurses-dev libssl-dev python3 python3-dev python3-setuptools \
+			python3-pyelftools rsync swig unzip zlib1g-dev file wget zstd libelf-dev \
+			ca-certificates xz-utils bzip2 patch diffutils perl quilt time bc \
+			e2fsprogs busybox-static >/dev/null
+		useradd -m -s /bin/bash builder
+		chown builder /work' >&2
+	container exec -u builder "$builder" sh -c '[ -d /work/openwrt ] || git init -q -b main /work/openwrt'
+}
+
+cmd_build() {
+	local commit id out
+	commit=$(working_tree_commit)
+	id=${commit:0:10}
+	out=$cache/builds/$id
+	[ ! -f "$out/overlay.ext4" ] || { echo "$id"; return; }
+	builder_up
+	git -C "$repo" -c protocol.ext.allow=always push -q --force \
+		"ext::container exec -i -u builder $builder %S /work/openwrt" "$commit:refs/verify/$id" >&2
+	mkdir -p "$out"
+	echo "building $id, log: container exec $builder tail -f /work/out/$id/build.log" >&2
+	if ! container exec -i -u builder "$builder" bash -s -- "$id" < "$skill/scripts/build-in-container.sh"; then
+		container exec "$builder" cat "/work/out/$id/build.log" > "$out/build.log"
+		tail -n 40 "$out/build.log" >&2
+		die "build of $id failed, see $out/build.log"
+	fi
+	rm -rf "$out.partial"
+	mkdir "$out.partial"
+	container exec "$builder" tar -C "/work/out/$id" -cf - . | tar -C "$out.partial" -xf -
+	rm -rf "$out"
+	mv "$out.partial" "$out"
+	echo "$id"
+}
+
+# The shipped root filesystem, followed by the overlay where fstools looks for it.
+make_disk() {
+	local build=$1 disk=$2 root used
+	root=$(mktemp)
+	tar -xOf "$build/sysupgrade.bin" sysupgrade-glinet_gl-mt3600be/root > "$root"
+	used=$(od -An -t u8 -j 40 -N 8 "$root" | tr -d ' ')
+	dd if="$root" bs=65536 count=$(((used + 65535) / 65536)) conv=sync 2>/dev/null > "$disk"
+	rm -f "$root"
+	cat "$build/overlay.ext4" >> "$disk"
+}
+
+make_dtb() {
+	local board=$1 vm=$2 compatible gpio led role
+	local line=4 # QEMU's power key is on line 3
+	qemu-system-aarch64 -M virt,accel=hvf,dumpdtb="$vm" -cpu host -smp 4 -m 512 2>/dev/null
+	read -ra compatible <<< "$(fdtget "$board" / compatible)"
+	fdtput -t s "$vm" / compatible "${compatible[@]}" linux,dummy-virt
+	fdtput -t s "$vm" / model "$(fdtget "$board" / model)"
+	gpio=$(fdtget -t i "$vm" /pl061@9030000 phandle)
+	fdtput -c "$vm" /gpio-leds
+	fdtput -t s "$vm" /gpio-leds compatible gpio-leds
+	for led in $(fdtget -l "$board" /gpio-leds); do
+		led=/gpio-leds/$led
+		fdtput -c "$vm" "$led"
+		fdtput -t i "$vm" "$led" color "$(fdtget -t i "$board" "$led" color)"
+		fdtput -t s "$vm" "$led" function "$(fdtget "$board" "$led" function)"
+		fdtput -t i "$vm" "$led" gpios "$gpio" "$line" 1
+		line=$((line + 1))
+	done
+	for role in $(fdtget -p "$board" /aliases | grep '^led-'); do
+		fdtput -t s "$vm" /aliases "$role" "$(fdtget "$board" /aliases "$role")"
+	done
+}
+
+# QEMU deletes the PID file when it exits. The name check guards against a reused PID.
+running() { [[ $(ps -o command= -p "$(cat "$1/qemu.pid" 2>/dev/null)" 2>/dev/null) == *"-name $1 "* ]]; }
+
+monitor() { (cd "$1" && echo "$2" | nc -U monitor.sock | tr -d '\r'); } # cd: socket paths are limited to 104 bytes
+
+cable() { monitor "$1" "set_link wan $2" >/dev/null; }
+
+router() {
+	local run=$1 command=$2
+	ssh -q -p "$(cat "$run/ssh-port")" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+		-o PreferredAuthentications=none -o ConnectTimeout=5 root@127.0.0.1 "$command"
+}
+
+on_client() {
+	local run=$1
+	shift
+	router "$run" "sh -s -- $(printf '%q ' "$@")" < "$skill/scripts/client-in-vm.sh"
+}
+
+recorded() {
+	local run=$1 label=$2 rc
+	shift 2
+	echo "\$ $label" >> "$run/transcript.log"
+	set +e
+	(set -e; "$@") 2>&1 | tee -a "$run/transcript.log"
+	rc=${PIPESTATUS[0]}
+	set -e
+	echo "[exit $rc]" >> "$run/transcript.log"
+	return "$rc"
+}
+
+wait_ready() {
+	local run=$1 previous_boot=${2:-} _
+	for _ in $(seq 60); do
+		router "$run" "[ \"\$(cat /proc/sys/kernel/random/boot_id)\" != '$previous_boot' ] &&
+			logread | grep -q 'procd: - init complete -' &&
+			ubus call network.interface.wan status | grep -q '\"up\": true'" </dev/null && return
+		sleep 1
+	done
+	tail -n 30 "$run/serial.log" >&2
+	die "the router is not ready after 60 tries. Read $run/serial.log, then run: beryl7-vm stop $run"
+}
+
+cmd_boot() {
+	local id build run forwards
+	id=${1:-$(cmd_build)}
+	build=$cache/builds/$id
+	[ -f "$build/overlay.ext4" ] || die "no build $id in $cache/builds"
+	mkdir -p "$cache/runs"
+	run=$(mktemp -d "$cache/runs/$id-$(date +%m%d-%H%M%S)-XXXX")
+	echo "$id" > "$run/build-id"
+	make_disk "$build" "$run/disk.img"
+	make_dtb "$build/board.dtb" "$run/vm.dtb"
+	# The kernel names the last network device eth0, which is this board's WAN.
+	(cd "$run" && qemu-system-aarch64 -name "$run" -M virt,accel=hvf -cpu host -smp 4 -m 512 \
+		-display none -daemonize -pidfile qemu.pid \
+		-kernel "$build/Image" -dtb vm.dtb -append 'console=ttyAMA0 root=/dev/vda rootwait' \
+		-drive if=none,id=disk,file=disk.img,format=raw -device virtio-blk-device,drive=disk \
+		-netdev user,id=lan,net=192.168.1.0/24,host=192.168.1.2,dhcpstart=192.168.1.15,hostfwd=tcp:127.0.0.1:0-192.168.1.1:22,hostfwd=udp:127.0.0.1:0-192.168.1.1:53 \
+		-device virtio-net-device,netdev=lan \
+		-netdev user,id=wan -device virtio-net-device,netdev=wan \
+		-object filter-dump,id=lan-dump,netdev=lan,file=lan.pcap \
+		-serial file:serial.log -monitor unix:monitor.sock,server,nowait)
+	forwards=$(monitor "$run" 'info usernet')
+	awk '/TCP.HOST_FORWARD/ { print $4 }' <<< "$forwards" > "$run/ssh-port"
+	awk '/UDP.HOST_FORWARD/ { print $4 }' <<< "$forwards" > "$run/dns-port"
+	wait_ready "$run"
+	echo "$run"
+}
+
+cmd_doctor() {
+	local run=$1 id bad=0
+	id=$(cat "$run/build-id")
+	check() {
+		local label=$1
+		shift
+		if "$@" >/dev/null 2>&1; then echo "ok    $label"; else echo "FAIL  $label"; bad=1; fi
+	}
+	tree_matches() { local commit; commit=$(working_tree_commit); [ "${commit:0:10}" = "$id" ]; }
+	check "QEMU of this run is alive" running "$run"
+	check "build $id is the working tree" tree_matches
+	check "router answers over SSH" router "$run" true
+	check "board is glinet,gl-mt3600be" router "$run" 'grep -qx glinet,gl-mt3600be /tmp/sysinfo/board_name'
+	check "firmware revision is $id" router "$run" ". /etc/openwrt_release; case \$DISTRIB_REVISION in *-$id*) ;; *) false ;; esac"
+	check "settings are stored on the overlay" router "$run" 'grep -q "^overlayfs:/overlay / " /proc/mounts'
+	check "WAN has a default route" router "$run" 'ip route | grep -q "^default .* dev eth0"'
+	check "virtual Wi-Fi radio is present" router "$run" '[ -d /sys/class/ieee80211/phy0 ]'
+	return "$bad"
+}
+
+cmd_reboot() {
+	local run=$1 boot
+	boot=$(router "$run" 'cat /proc/sys/kernel/random/boot_id' </dev/null)
+	router "$run" reboot </dev/null || true
+	wait_ready "$run" "$boot"
+	echo rebooted
+}
+
+cmd_stop() {
+	local run=$1
+	if running "$run"; then
+		kill "$(cat "$run/qemu.pid")"
+		while running "$run"; do sleep 0.2; done
+	fi
+	rm -f "$run"/{disk.img,vm.dtb,monitor.sock,qemu.pid,ssh-port,dns-port}
+	echo "evidence kept in $run:"
+	ls "$run"
+}
+
+cmd=${1:-}
+case $cmd in
+doctor | ssh | client | join | wifi-client | wan | reboot | stop)
+	[ -f "${2:-}/build-id" ] || die "$cmd needs the run directory that boot printed"
+	;;
+esac
+case $cmd in
+build) cmd_build ;;
+boot) cmd_boot "${2:-}" ;;
+doctor) cmd_doctor "$2" ;;
+ssh) recorded "$2" "router: $3" router "$2" "$3" ;;
+client) recorded "$2" "client: $3" on_client "$2" run wired "$3" ;;
+wifi-client) recorded "$2" "wifi-client: $3" on_client "$2" run wifi "$3" ;;
+join) recorded "$2" "Wi-Fi client joins $3" on_client "$2" join "$3" "${4:-}" ;;
+wan)
+	case ${3:-} in on | off) ;; *) die "wan needs on or off" ;; esac
+	recorded "$2" "WAN cable $3" cable "$2" "$3"
+	;;
+reboot) recorded "$2" "reboot" cmd_reboot "$2" ;;
+stop) cmd_stop "$2" ;;
+*) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p;}' "$0"; exit 2 ;;
+esac
