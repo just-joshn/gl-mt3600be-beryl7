@@ -22,7 +22,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
-@@ -3347,6 +3347,8 @@ static int nl80211_get_freqlist_cb(struc
+@@ -3362,6 +3362,8 @@ static int nl80211_get_freqlist_cb(struc
  					    freqs[NL80211_FREQUENCY_ATTR_DISABLED])
  						continue;
  

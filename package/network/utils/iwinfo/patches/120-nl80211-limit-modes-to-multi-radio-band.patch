@@ -20,7 +20,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/iwinfo_nl80211.c
 +++ b/iwinfo_nl80211.c
-@@ -3463,6 +3463,7 @@ struct nl80211_modes
+@@ -3478,6 +3478,7 @@ struct nl80211_modes
  	uint32_t ht;
  
  	uint8_t bands;
@@ -28,7 +28,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	uint16_t nl_ht;
  	uint32_t nl_vht;
-@@ -3470,6 +3471,22 @@ struct nl80211_modes
+@@ -3485,6 +3486,22 @@ struct nl80211_modes
  	uint16_t eht_phy_cap[9];
  };
  
@@ -50,8 +50,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +
  static void nl80211_eval_modelist(struct nl80211_modes *m)
  {
- 	/* Treat any nonzero capability as 11n */
-@@ -3561,7 +3578,11 @@ static int nl80211_get_modelist_cb(struc
+ 	uint16_t he_cap = le16toh(m->he_phy_cap[0]);
+@@ -3579,7 +3596,11 @@ static int nl80211_get_modelist_cb(struc
  	{
  		nla_for_each_nested(band, attr[NL80211_ATTR_WIPHY_BANDS], bands_remain)
  		{
@@ -64,7 +64,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  			nla_parse(bands, NL80211_BAND_ATTR_MAX,
  			          nla_data(band), nla_len(band), NULL);
-@@ -3620,6 +3641,8 @@ static int nl80211_get_hwmodelist(const
+@@ -3638,6 +3659,8 @@ static int nl80211_get_hwmodelist(const
  	uint32_t features = nl80211_get_protocol_features(ifname);
  	int flags;
  
@@ -73,7 +73,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	flags = features & NL80211_PROTOCOL_FEATURE_SPLIT_WIPHY_DUMP ? NLM_F_DUMP : 0;
  	cv = nl80211_msg(ifname, NL80211_CMD_GET_WIPHY, flags);
  	if (!cv)
-@@ -3755,6 +3778,8 @@ static int nl80211_get_htmodelist(const
+@@ -3773,6 +3796,8 @@ static int nl80211_get_htmodelist(const
  	uint32_t features = nl80211_get_protocol_features(ifname);
  	int flags;
  
