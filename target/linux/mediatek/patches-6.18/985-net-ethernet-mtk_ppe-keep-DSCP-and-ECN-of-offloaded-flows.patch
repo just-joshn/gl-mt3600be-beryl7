@@ -23,7 +23,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
-@@ -225,6 +225,29 @@ mtk_foe_entry_ib2(struct mtk_eth *eth, s
+@@ -227,6 +227,29 @@ mtk_foe_entry_ib2(struct mtk_eth *eth, s
  	return &entry->ipv4.ib2;
  }
  
@@ -53,7 +53,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  int mtk_foe_entry_prepare(struct mtk_eth *eth, struct mtk_foe_entry *entry,
  			  int type, int l4proto, u8 pse_port, u8 *src_mac,
  			  u8 *dest_mac)
-@@ -279,6 +302,8 @@ int mtk_foe_entry_prepare(struct mtk_eth
+@@ -281,6 +304,8 @@ int mtk_foe_entry_prepare(struct mtk_eth
  		l2 = &entry->ipv4.l2;
  	}
  
@@ -62,7 +62,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	l2->dest_mac_hi = get_unaligned_be32(dest_mac);
  	l2->dest_mac_lo = get_unaligned_be16(dest_mac + 4);
  	l2->src_mac_hi = get_unaligned_be32(src_mac);
-@@ -1053,6 +1078,7 @@ mtk_foe_entry_commit_subflow(struct mtk_
+@@ -1081,6 +1106,7 @@ mtk_foe_entry_commit_subflow(struct mtk_
  		l2->etype = ETH_P_IPV6;
  
  	*mtk_foe_entry_ib2(ppe->eth, &flow_info->data) = entry->data.bridge.ib2;
@@ -70,7 +70,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (!mtk_foe_entry_set_prio(ppe, flow_info, &flow_info->data, dscp)) {
  		kfree(flow_info);
-@@ -1387,7 +1413,9 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
+@@ -1449,7 +1475,9 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
  			 MTK_PPE_ENTRIES_SHIFT);
  	if (mtk_is_netsys_v2_or_greater(ppe->eth))
  		val |= MTK_PPE_TB_CFG_INFO_SEL;
@@ -83,7 +83,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
-@@ -109,6 +109,9 @@ enum {
+@@ -110,6 +110,9 @@ enum {
  #define MTK_FOE_WINFO_AMSDU_HF		BIT(23)
  #define MTK_FOE_WINFO_AMSDU_EN		BIT(24)
  

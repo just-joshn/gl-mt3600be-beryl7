@@ -31,7 +31,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -3843,6 +3843,36 @@ static void mtk_tx_timeout(struct net_de
+@@ -3849,6 +3849,36 @@ static void mtk_tx_timeout(struct net_de
  	schedule_work(&eth->pending_work);
  }
  
@@ -68,7 +68,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int mtk_get_irqs(struct platform_device *pdev, struct mtk_eth *eth)
  {
  	int i;
-@@ -3851,7 +3881,7 @@ static int mtk_get_irqs(struct platform_
+@@ -3857,7 +3887,7 @@ static int mtk_get_irqs(struct platform_
  	eth->irq[MTK_FE_IRQ_TX] = platform_get_irq_byname_optional(pdev, "fe1");
  	eth->irq[MTK_FE_IRQ_RX] = platform_get_irq_byname_optional(pdev, "fe2");
  	if (eth->irq[MTK_FE_IRQ_TX] >= 0 && eth->irq[MTK_FE_IRQ_RX] >= 0)
@@ -77,7 +77,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	/* only use legacy mode if platform_get_irq_byname_optional returned -ENXIO */
  	if (eth->irq[MTK_FE_IRQ_TX] != -ENXIO)
-@@ -3887,7 +3917,7 @@ static int mtk_get_irqs(struct platform_
+@@ -3893,7 +3923,7 @@ static int mtk_get_irqs(struct platform_
  		}
  	}
  
@@ -86,7 +86,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
  
  static irqreturn_t mtk_handle_irq_rx(int irq, void *_eth)
-@@ -3935,6 +3965,41 @@ static irqreturn_t mtk_handle_irq(int ir
+@@ -3941,6 +3971,41 @@ static irqreturn_t mtk_handle_irq(int ir
  	return IRQ_HANDLED;
  }
  
@@ -128,7 +128,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #ifdef CONFIG_NET_POLL_CONTROLLER
  static void mtk_poll_controller(struct net_device *dev)
  {
-@@ -4813,6 +4878,17 @@ static int mtk_hw_init(struct mtk_eth *e
+@@ -4819,6 +4884,17 @@ static int mtk_hw_init(struct mtk_eth *e
  	mtk_w32(eth, MTK_TX_DONE_INT, reg_map->qdma.int_grp);
  	mtk_w32(eth, eth->soc->rx.irq_done_mask, reg_map->qdma.int_grp + 4);
  	mtk_w32(eth, 0x21021000, MTK_FE_INT_GRP);
@@ -146,7 +146,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (mtk_is_netsys_v3_or_greater(eth)) {
  		/* PSE dummy page mechanism */
-@@ -4915,6 +4991,9 @@ static int mtk_hw_deinit(struct mtk_eth
+@@ -4921,6 +4997,9 @@ static int mtk_hw_deinit(struct mtk_eth
  	if (!test_and_clear_bit(MTK_HW_INIT, &eth->state))
  		return 0;
  
@@ -156,7 +156,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	mtk_clk_disable(eth);
  
  	pm_runtime_put_sync(eth->dev);
-@@ -4994,7 +5073,7 @@ static void mtk_prepare_for_reset(struct
+@@ -5000,7 +5079,7 @@ static void mtk_prepare_for_reset(struct
  		mtk_ppe_prepare_reset(eth->ppe[i]);
  
  	/* disable NETSYS interrupts */
@@ -165,7 +165,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	/* force link down GMAC */
  	for (i = 0; i < 2; i++) {
-@@ -5013,6 +5092,9 @@ static void mtk_pending_work(struct work
+@@ -5019,6 +5098,9 @@ static void mtk_pending_work(struct work
  	rtnl_lock();
  	set_bit(MTK_RESETTING, &eth->state);
  
@@ -175,7 +175,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	mtk_hw_dump(eth);
  
  	mtk_prepare_for_reset(eth);
-@@ -5067,6 +5149,9 @@ static void mtk_pending_work(struct work
+@@ -5073,6 +5155,9 @@ static void mtk_pending_work(struct work
  
  	clear_bit(MTK_RESETTING, &eth->state);
  
@@ -185,7 +185,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	mtk_wed_fe_reset_complete();
  
  	rtnl_unlock();
-@@ -6077,6 +6162,14 @@ static int mtk_probe(struct platform_dev
+@@ -6084,6 +6169,14 @@ static int mtk_probe(struct platform_dev
  	if (err)
  		goto err_free_dev;
  
@@ -200,7 +200,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* No MT7628/88 support yet */
  	if (!MTK_HAS_CAPS(eth->soc->caps, MTK_SOC_MT7628)) {
  		err = mtk_mdio_init(eth);
-@@ -6138,6 +6231,8 @@ static int mtk_probe(struct platform_dev
+@@ -6145,6 +6238,8 @@ static int mtk_probe(struct platform_dev
  	}
  
  	platform_set_drvdata(pdev, eth);
@@ -209,7 +209,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	schedule_delayed_work(&eth->reset.monitor_work,
  			      MTK_DMA_MONITOR_TIMEOUT);
  
-@@ -6175,6 +6270,11 @@ static void mtk_remove(struct platform_d
+@@ -6182,6 +6277,11 @@ static void mtk_remove(struct platform_d
  {
  	struct mtk_eth *eth = platform_get_drvdata(pdev);
  
@@ -221,7 +221,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* Unregistering the netdevs stops DMA while the hardware and PCS are
  	 * still available.
  	 */
-@@ -6414,6 +6514,7 @@ static const struct mtk_soc_data mt7987_
+@@ -6421,6 +6521,7 @@ static const struct mtk_soc_data mt7987_
  	.hash_offset = 4,
  	.has_accounting = true,
  	.num_tx_queues = 32,

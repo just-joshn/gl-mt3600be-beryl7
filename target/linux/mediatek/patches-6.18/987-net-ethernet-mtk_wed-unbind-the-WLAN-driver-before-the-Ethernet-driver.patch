@@ -23,7 +23,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_wed.c
 +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
-@@ -2957,6 +2957,20 @@ mtk_wed_attach(struct mtk_wed_device *de
+@@ -2972,6 +2972,20 @@ mtk_wed_attach(struct mtk_wed_device *de
  		? &dev->wlan.pci_dev->dev
  		: &dev->wlan.platform_dev->dev;
  

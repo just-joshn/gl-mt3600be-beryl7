@@ -16,6 +16,11 @@ assumes; force the IGRS1 destination of the RX route QM for hw_rro on WED
 Assisted-by: Codex:gpt-5.6-sol
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
+[Josh: rebase onto the RX buffer fixes: keep the check for hw_rro buffers
+that are still allocated, and free the RX buffers also when WO refuses the
+enable state; without WO, a reset returns 0 there]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_wed.c
 +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
@@ -174,23 +179,25 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  	n_pages = dev->tx_buf_ring.size / MTK_WED_BUF_PER_PAGE;
  
-@@ -782,8 +822,14 @@ mtk_wed_hwrro_buffer_alloc(struct mtk_we
+@@ -782,7 +822,16 @@ mtk_wed_hwrro_buffer_alloc(struct mtk_we
  	dma_addr_t desc_phys;
  	int i, page_idx = 0;
  
--	if (!dev->wlan.hw_rro)
+-	if (!dev->wlan.hw_rro || dev->hw_rro.desc)
 +	switch (dev->wlan.hw_rro) {
 +	case MTK_WED_HWRRO_V3:
 +		break;
 +	case MTK_WED_HWRRO_DISABLE:
 +	case MTK_WED_HWRRO_V3_1:
 +	default:
- 		return 0;
++		return 0;
 +	}
++
++	if (dev->hw_rro.desc)
+ 		return 0;
  
  	page_list = kcalloc(n_pages, sizeof(*page_list), GFP_KERNEL);
- 	if (!page_list)
-@@ -863,8 +909,14 @@ mtk_wed_hwrro_free_buffer(struct mtk_wed
+@@ -872,8 +921,14 @@ mtk_wed_hwrro_free_buffer(struct mtk_wed
  	struct mtk_wed_bm_desc *desc = dev->hw_rro.desc;
  	int i, page_idx = 0;
  
@@ -206,7 +213,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (!page_list)
  		return;
-@@ -912,11 +964,22 @@ mtk_wed_hwrro_init(struct mtk_wed_device
+@@ -924,11 +979,22 @@ mtk_wed_hwrro_init(struct mtk_wed_device
  	if (!mtk_wed_get_rx_capa(dev) || !dev->wlan.hw_rro)
  		return;
  
@@ -229,7 +236,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed_w32(dev, MTK_WED_RRO_PG_BM_INIT_PTR,
  		MTK_WED_RRO_PG_BM_INIT_SW_TAIL_IDX |
  		FIELD_PREP(MTK_WED_RRO_PG_BM_SW_TAIL_IDX,
-@@ -932,10 +995,17 @@ mtk_wed_rx_buffer_hw_init(struct mtk_wed
+@@ -944,10 +1010,17 @@ mtk_wed_rx_buffer_hw_init(struct mtk_wed
  	wed_w32(dev, MTK_WED_RX_BM_RX_DMAD,
  		FIELD_PREP(MTK_WED_RX_BM_RX_DMAD_SDL0, dev->wlan.rx_size));
  	wed_w32(dev, MTK_WED_RX_BM_BASE, dev->rx_buf_ring.desc_phys);
@@ -249,7 +256,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed_set(dev, MTK_WED_CTRL, MTK_WED_CTRL_WED_RX_BM_EN);
  
  	mtk_wed_hwrro_init(dev);
-@@ -983,19 +1053,22 @@ mtk_wed_set_ext_int(struct mtk_wed_devic
+@@ -995,19 +1068,22 @@ mtk_wed_set_ext_int(struct mtk_wed_devic
  	u32 mask = MTK_WED_EXT_INT_STATUS_ERROR_MASK;
  
  	switch (dev->hw->version) {
@@ -275,7 +282,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	default:
  		break;
  	}
-@@ -1032,7 +1105,6 @@ mtk_wed_check_wfdma_rx_fill(struct mtk_w
+@@ -1044,7 +1120,6 @@ mtk_wed_check_wfdma_rx_fill(struct mtk_w
  
  	for (i = 0; i < 3; i++) {
  		u32 cur_idx = readl(ring->wpdma + MTK_WED_RING_OFS_CPU_IDX);
@@ -283,7 +290,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		if (cur_idx == MTK_WED_RX_RING_SIZE - 1)
  			break;
  
-@@ -1070,12 +1142,13 @@ mtk_wed_dma_disable(struct mtk_wed_devic
+@@ -1082,12 +1157,13 @@ mtk_wed_dma_disable(struct mtk_wed_devic
  		wdma_clr(dev, MTK_WDMA_GLO_CFG,
  			 MTK_WDMA_GLO_CFG_RX_INFO3_PRERES);
  	} else {
@@ -303,7 +310,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed_clr(dev, MTK_WED_WDMA_GLO_CFG,
  			MTK_WED_WDMA_GLO_CFG_TX_DDONE_CHK);
  
-@@ -1166,11 +1239,9 @@ __mtk_wed_detach(struct mtk_wed_device *
+@@ -1178,11 +1254,9 @@ __mtk_wed_detach(struct mtk_wed_device *
  	mtk_wed_free_tx_rings(dev);
  
  	if (mtk_wed_get_rx_capa(dev)) {
@@ -317,7 +324,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (dev->wlan.bus_type == MTK_WED_BUS_PCIE) {
-@@ -1241,12 +1312,16 @@ mtk_wed_bus_init(struct mtk_wed_device *
+@@ -1253,12 +1327,16 @@ mtk_wed_bus_init(struct mtk_wed_device *
  			wed_w32(dev, MTK_WED_PCIE_CFG_BASE,
  				dev->hw->pcie_base | 0xc04);
  			wed_w32(dev, MTK_WED_PCIE_INT_TRIGGER, BIT(8));
@@ -334,7 +341,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		}
  
  		wed_w32(dev, MTK_WED_PCIE_INT_CTRL,
-@@ -1271,6 +1346,58 @@ mtk_wed_bus_init(struct mtk_wed_device *
+@@ -1283,6 +1361,58 @@ mtk_wed_bus_init(struct mtk_wed_device *
  }
  
  static void
@@ -393,7 +400,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  mtk_wed_set_wpdma(struct mtk_wed_device *dev)
  {
  	int i;
-@@ -1284,16 +1411,23 @@ mtk_wed_set_wpdma(struct mtk_wed_device
+@@ -1296,16 +1426,23 @@ mtk_wed_set_wpdma(struct mtk_wed_device
  
  	wed_w32(dev, MTK_WED_WPDMA_CFG_BASE, dev->wlan.wpdma_int);
  	wed_w32(dev, MTK_WED_WPDMA_CFG_INT_MASK, dev->wlan.wpdma_mask);
@@ -421,7 +428,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed_w32(dev, dev->hw->soc->regmap.wpdma_rx_ring[1],
  			dev->wlan.wpdma_rx[1]);
  
-@@ -1323,7 +1457,8 @@ mtk_wed_hw_init_early(struct mtk_wed_dev
+@@ -1335,7 +1472,8 @@ mtk_wed_hw_init_early(struct mtk_wed_dev
  		set |= MTK_WED_WDMA_GLO_CFG_DYNAMIC_SKIP_DMAD_PREP |
  		       MTK_WED_WDMA_GLO_CFG_IDLE_DMAD_SUPPLY;
  	}
@@ -431,7 +438,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (mtk_wed_is_v1(dev->hw)) {
  		u32 offset = dev->hw->index ? 0x04000400 : 0;
-@@ -1352,6 +1487,13 @@ mtk_wed_hw_init_early(struct mtk_wed_dev
+@@ -1364,6 +1502,13 @@ mtk_wed_hw_init_early(struct mtk_wed_dev
  			FIELD_PREP(MTK_WED_WDMA_OFST1_RX_CTRL,
  				   MTK_WDMA_RING_RX(0)));
  	}
@@ -445,7 +452,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
  
  static int
-@@ -1490,7 +1632,7 @@ mtk_wed_route_qm_hw_init(struct mtk_wed_
+@@ -1502,7 +1647,7 @@ mtk_wed_route_qm_hw_init(struct mtk_wed_
  				   0x3 + dev->hw->index));
  	}
  
@@ -454,7 +461,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed_set(dev, MTK_WED_RTQM_IGRS1_CFG0,
  			FIELD_PREP(MTK_WED_RTQM_IGRS1_CFG0_DEST_FORCE, 0x2));
  	/* enable RX_ROUTE_QM */
-@@ -1538,6 +1680,16 @@ mtk_wed_hw_init(struct mtk_wed_device *d
+@@ -1550,6 +1695,16 @@ mtk_wed_hw_init(struct mtk_wed_device *d
  				   dev->tx_buf_ring.size / 128) |
  			FIELD_PREP(MTK_WED_TX_TKID_CTRL_RSV_GRP_NUM,
  				   dev->tx_buf_ring.size / 128));
@@ -471,7 +478,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	wed_w32(dev, dev->hw->soc->regmap.tx_bm_tkid,
-@@ -1547,7 +1699,7 @@ mtk_wed_hw_init(struct mtk_wed_device *d
+@@ -1559,7 +1714,7 @@ mtk_wed_hw_init(struct mtk_wed_device *d
  
  	mtk_wed_reset(dev, MTK_WED_RESET_TX_BM);
  
@@ -480,7 +487,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		/* switch to new bm architecture */
  		wed_clr(dev, MTK_WED_TX_BM_CTRL,
  			MTK_WED_TX_BM_CTRL_LEGACY_EN);
-@@ -1565,6 +1717,13 @@ mtk_wed_hw_init(struct mtk_wed_device *d
+@@ -1577,6 +1732,13 @@ mtk_wed_hw_init(struct mtk_wed_device *d
  		wed_w32(dev, MTK_WED_TX_BM_INIT_PTR,
  			MTK_WED_TX_BM_PKT_CNT |
  			MTK_WED_TX_BM_INIT_SW_TAIL_IDX);
@@ -494,7 +501,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (mtk_wed_is_v1(dev->hw)) {
-@@ -1573,33 +1732,40 @@ mtk_wed_hw_init(struct mtk_wed_device *d
+@@ -1585,33 +1747,40 @@ mtk_wed_hw_init(struct mtk_wed_device *d
  			MTK_WED_CTRL_WED_TX_FREE_AGENT_EN);
  	} else if (mtk_wed_get_rx_capa(dev)) {
  		/* rx hw init */
@@ -557,7 +564,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	wed_clr(dev, MTK_WED_TX_BM_CTRL, MTK_WED_TX_BM_CTRL_PAUSE);
  	if (!mtk_wed_is_v1(dev->hw))
  		wed_clr(dev, MTK_WED_TX_TKID_CTRL, MTK_WED_TX_TKID_CTRL_PAUSE);
-@@ -1632,80 +1798,108 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+@@ -1644,80 +1813,108 @@ mtk_wed_rx_reset(struct mtk_wed_device *
  	u8 val = MTK_WED_WO_STATE_SER_RESET;
  	int i, ret;
  
@@ -723,7 +730,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		/* rro data drv reset */
  		wed_w32(dev, MTK_WED_RRO_RX_D_CFG(2),
  			MTK_WED_RRO_RX_D_DRV_CLR);
-@@ -1717,7 +1911,7 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+@@ -1729,7 +1926,7 @@ mtk_wed_rx_reset(struct mtk_wed_device *
  	wed_clr(dev, MTK_WED_CTRL, MTK_WED_CTRL_RX_ROUTE_QM_EN);
  	ret = mtk_wed_poll_busy(dev, MTK_WED_CTRL,
  				MTK_WED_CTRL_RX_ROUTE_QM_BUSY);
@@ -732,7 +739,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mtk_wed_reset(dev, MTK_WED_RESET_RX_ROUTE_QM);
  	} else if (mtk_wed_is_v3_or_greater(dev->hw)) {
  		wed_set(dev, MTK_WED_RTQM_RST, BIT(0));
-@@ -1744,7 +1938,7 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+@@ -1756,7 +1953,7 @@ mtk_wed_rx_reset(struct mtk_wed_device *
  	ret = mtk_wed_poll_busy(dev, MTK_WED_GLO_CFG,
  				MTK_WED_GLO_CFG_RX_DMA_BUSY);
  	wed_clr(dev, MTK_WED_GLO_CFG, MTK_WED_GLO_CFG_RX_DMA_EN);
@@ -741,7 +748,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		mtk_wed_reset(dev, MTK_WED_RESET_WED_RX_DMA);
  	} else {
  		wed_set(dev, MTK_WED_RESET_IDX,
-@@ -1758,22 +1952,22 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+@@ -1770,19 +1967,21 @@ mtk_wed_rx_reset(struct mtk_wed_device *
  			  MTK_WED_CTRL_WED_RX_BM_BUSY);
  	mtk_wed_reset(dev, MTK_WED_RESET_RX_BM);
  
@@ -760,22 +767,18 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 -	ret = mtk_wed_mcu_send_msg(wo, MTK_WED_MODULE_ID_WO,
 -				   MTK_WED_WO_CMD_CHANGE_STATE, &val,
 -				   sizeof(val), true);
--	if (ret)
--		return ret;
--
++	ret = 0;
 +	if (dev->hw->soc->wo_support) {
 +		/* wo change to enable state */
 +		val = MTK_WED_WO_STATE_ENABLE;
 +		ret = mtk_wed_mcu_send_msg(wo, MTK_WED_MODULE_ID_WO,
 +					   MTK_WED_WO_CMD_CHANGE_STATE, &val,
 +					   sizeof(val), true);
-+		if (ret)
-+			return ret;
 +	}
+ 
  	/* wed_rx_ring_reset */
  	for (i = 0; i < ARRAY_SIZE(dev->rx_ring); i++) {
- 		if (!dev->rx_ring[i].desc)
-@@ -1788,35 +1982,13 @@ mtk_wed_rx_reset(struct mtk_wed_device *
+@@ -1798,35 +1997,13 @@ mtk_wed_rx_reset(struct mtk_wed_device *
  }
  
  static void
@@ -793,7 +796,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 -		mtk_wed_ring_reset(&dev->tx_ring[i], MTK_WED_TX_RING_SIZE,
 -				   true);
 -	}
- 
+-
 -	/* 1. reset WED tx DMA */
 -	wed_clr(dev, MTK_WED_GLO_CFG, MTK_WED_GLO_CFG_TX_DMA_EN);
 -	busy = mtk_wed_poll_busy(dev, MTK_WED_GLO_CFG,
@@ -805,7 +808,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 -			dev->hw->soc->regmap.reset_idx_tx_mask);
 -		wed_w32(dev, MTK_WED_RESET_IDX, 0);
 -	}
--
+ 
 -	/* 2. reset WDMA rx DMA */
  	busy = !!mtk_wdma_rx_reset(dev);
 -	if (mtk_wed_is_v3_or_greater(dev->hw)) {
@@ -813,7 +816,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		val = MTK_WED_WDMA_GLO_CFG_RX_DIS_FSM_AUTO_IDLE |
  		      wed_r32(dev, MTK_WED_WDMA_GLO_CFG);
  		val &= ~MTK_WED_WDMA_GLO_CFG_RX_DRV_EN;
-@@ -1837,7 +2009,7 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -1847,7 +2024,7 @@ mtk_wed_reset_dma(struct mtk_wed_device
  		mtk_wed_reset(dev, MTK_WED_RESET_WDMA_INT_AGENT);
  		mtk_wed_reset(dev, MTK_WED_RESET_WDMA_RX_DRV);
  	} else {
@@ -822,7 +825,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			/* 1.a. disable prefetch HW */
  			wed_clr(dev, MTK_WED_WDMA_RX_PREF_CFG,
  				MTK_WED_WDMA_RX_PREF_EN);
-@@ -1861,26 +2033,75 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -1871,26 +2048,75 @@ mtk_wed_reset_dma(struct mtk_wed_device
  		wed_clr(dev, MTK_WED_WDMA_GLO_CFG,
  			MTK_WED_WDMA_GLO_CFG_RST_INIT_COMPLETE);
  	}
@@ -914,7 +917,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	busy = mtk_wed_poll_busy(dev, MTK_WED_WPDMA_GLO_CFG,
  				 MTK_WED_WPDMA_GLO_CFG_TX_DRV_BUSY);
  	wed_clr(dev, MTK_WED_WPDMA_GLO_CFG,
-@@ -1890,11 +2111,12 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -1900,11 +2126,12 @@ mtk_wed_reset_dma(struct mtk_wed_device
  		busy = mtk_wed_poll_busy(dev, MTK_WED_WPDMA_GLO_CFG,
  					 MTK_WED_WPDMA_GLO_CFG_RX_DRV_BUSY);
  
@@ -929,7 +932,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			wed_w32(dev, MTK_WED_RX1_CTRL2, 0);
  	} else {
  		wed_w32(dev, MTK_WED_WPDMA_RESET_IDX,
-@@ -1902,12 +2124,67 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -1912,12 +2139,67 @@ mtk_wed_reset_dma(struct mtk_wed_device
  			MTK_WED_WPDMA_RESET_IDX_RX);
  		wed_w32(dev, MTK_WED_WPDMA_RESET_IDX, 0);
  	}
@@ -998,7 +1001,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed_w32(dev, MTK_WED_RESET_IDX, MTK_WED_RESET_WPDMA_IDX_RX);
  		wed_w32(dev, MTK_WED_RESET_IDX, 0);
  	}
-@@ -1915,7 +2192,13 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -1925,7 +2207,13 @@ mtk_wed_reset_dma(struct mtk_wed_device
  	if (mtk_wed_is_v3_or_greater(dev->hw)) {
  		/* reset amsdu engine */
  		wed_clr(dev, MTK_WED_CTRL, MTK_WED_CTRL_TX_AMSDU_EN);
@@ -1012,7 +1015,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (mtk_wed_get_rx_capa(dev))
-@@ -2115,15 +2398,23 @@ mtk_wed_configure_irq(struct mtk_wed_dev
+@@ -2125,15 +2413,23 @@ mtk_wed_configure_irq(struct mtk_wed_dev
  				   dev->wlan.txfree_tbit));
  
  		if (mtk_wed_get_rx_capa(dev)) {
@@ -1045,7 +1048,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  			wdma_mask |= FIELD_PREP(MTK_WDMA_INT_MASK_TX_DONE,
  						GENMASK(1, 0));
-@@ -2186,22 +2477,35 @@ mtk_wed_dma_enable(struct mtk_wed_device
+@@ -2196,22 +2492,35 @@ mtk_wed_dma_enable(struct mtk_wed_device
  		return;
  	}
  
@@ -1091,7 +1094,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			MTK_WED_WPDMA_GLO_CFG_RX_DRV_EVENT_PKT_FMT_CHK |
  			MTK_WED_WPDMA_GLO_CFG_RX_DRV_UNS_VER_FORCE_4);
  
-@@ -2220,18 +2524,21 @@ mtk_wed_dma_enable(struct mtk_wed_device
+@@ -2230,18 +2539,21 @@ mtk_wed_dma_enable(struct mtk_wed_device
  		MTK_WED_WDMA_GLO_CFG_TX_DRV_EN |
  		MTK_WED_WDMA_GLO_CFG_TX_DDONE_CHK);
  
@@ -1119,7 +1122,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		wed_set(dev, MTK_WED_RRO_RX_D_CFG(2), MTK_WED_RRO_RX_D_DRV_EN);
  		wdma_set(dev, MTK_WDMA_PREF_TX_CFG, MTK_WDMA_PREF_TX_CFG_PREF_EN);
  		wdma_set(dev, MTK_WDMA_WRBK_TX_CFG, MTK_WDMA_WRBK_TX_CFG_WRBK_EN);
-@@ -2244,7 +2551,7 @@ mtk_wed_dma_enable(struct mtk_wed_device
+@@ -2254,7 +2566,7 @@ mtk_wed_dma_enable(struct mtk_wed_device
  		if (!(ring->flags & MTK_WED_RING_CONFIGURED))
  			continue; /* queue is not configured by mt76 */
  
@@ -1128,7 +1131,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			dev_err(dev->hw->dev,
  				"rx_ring(%d) dma enable failed\n", i);
  			continue;
-@@ -2271,14 +2578,19 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
+@@ -2281,14 +2593,19 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
  		return;
  
  	if (reset) {
@@ -1152,7 +1155,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	wed_w32(dev, MTK_WED_WPDMA_INT_CTRL_RRO_RX,
  		MTK_WED_WPDMA_INT_CTRL_RRO_RX0_EN |
-@@ -2290,25 +2602,37 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
+@@ -2300,25 +2617,37 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
  		FIELD_PREP(MTK_WED_WPDMA_INT_CTRL_RRO_RX1_DONE_TRIG,
  			   dev->wlan.rro_rx_tbit[1]));
  
@@ -1205,7 +1208,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	for (i = 0; i < MTK_WED_RX_QUEUES; i++) {
  		struct mtk_wed_ring *ring = &dev->rx_rro_ring[i];
-@@ -2324,6 +2648,8 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
+@@ -2334,6 +2663,8 @@ mtk_wed_start_hw_rro(struct mtk_wed_devi
  	for (i = 0; i < MTK_WED_RX_PAGE_QUEUES; i++) {
  		struct mtk_wed_ring *ring = &dev->rx_page_ring[i];
  
@@ -1214,7 +1217,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		if (!(ring->flags & MTK_WED_RING_CONFIGURED))
  			continue;
  
-@@ -2344,6 +2670,7 @@ mtk_wed_rro_rx_ring_setup(struct mtk_wed
+@@ -2354,6 +2685,7 @@ mtk_wed_rro_rx_ring_setup(struct mtk_wed
  		readl(regs));
  	wed_w32(dev, MTK_WED_RRO_RX_D_RX(idx) + MTK_WED_RING_OFS_COUNT,
  		readl(regs + MTK_WED_RING_OFS_COUNT));
@@ -1222,7 +1225,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	ring->flags |= MTK_WED_RING_CONFIGURED;
  }
  
-@@ -2357,6 +2684,7 @@ mtk_wed_msdu_pg_rx_ring_setup(struct mtk
+@@ -2367,6 +2699,7 @@ mtk_wed_msdu_pg_rx_ring_setup(struct mtk
  		readl(regs));
  	wed_w32(dev, MTK_WED_RRO_MSDU_PG_CTRL0(idx) + MTK_WED_RING_OFS_COUNT,
  		readl(regs + MTK_WED_RING_OFS_COUNT));
@@ -1230,7 +1233,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	ring->flags |= MTK_WED_RING_CONFIGURED;
  }
  
-@@ -2425,6 +2753,21 @@ mtk_wed_ind_rx_ring_setup(struct mtk_wed
+@@ -2435,6 +2768,21 @@ mtk_wed_ind_rx_ring_setup(struct mtk_wed
  }
  
  static void
@@ -1252,7 +1255,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  mtk_wed_start(struct mtk_wed_device *dev, u32 irq_mask)
  {
  	int i;
-@@ -2471,7 +2814,7 @@ mtk_wed_start(struct mtk_wed_device *dev
+@@ -2481,7 +2829,7 @@ mtk_wed_start(struct mtk_wed_device *dev
  
  		val |= BIT(0) | (BIT(1) * !!dev->hw->index);
  		regmap_write(dev->hw->mirror, dev->hw->index * 4, val);
@@ -1261,7 +1264,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		/* driver set mid ready and only once */
  		wed_w32(dev, MTK_WED_EXT_INT_MASK1,
  			MTK_WED_EXT_INT_STATUS_WPDMA_MID_RDY);
-@@ -2481,7 +2824,7 @@ mtk_wed_start(struct mtk_wed_device *dev
+@@ -2491,7 +2839,7 @@ mtk_wed_start(struct mtk_wed_device *dev
  		wed_r32(dev, MTK_WED_EXT_INT_MASK1);
  		wed_r32(dev, MTK_WED_EXT_INT_MASK2);
  
@@ -1270,7 +1273,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  			wed_w32(dev, MTK_WED_EXT_INT_MASK3,
  				MTK_WED_EXT_INT_STATUS_WPDMA_MID_RDY);
  			wed_r32(dev, MTK_WED_EXT_INT_MASK3);
-@@ -2531,8 +2874,6 @@ mtk_wed_attach(struct mtk_wed_device *de
+@@ -2541,8 +2889,6 @@ mtk_wed_attach(struct mtk_wed_device *de
  	device = dev->wlan.bus_type == MTK_WED_BUS_PCIE
  		? &dev->wlan.pci_dev->dev
  		: &dev->wlan.platform_dev->dev;
@@ -1279,7 +1282,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	dev->hw = hw;
  	dev->dev = hw->dev;
-@@ -2549,6 +2890,11 @@ mtk_wed_attach(struct mtk_wed_device *de
+@@ -2559,6 +2905,11 @@ mtk_wed_attach(struct mtk_wed_device *de
  	    of_dma_is_coherent(hw->eth->dev->of_node))
  		mtk_eth_set_dma_device(hw->eth, hw->dev);
  
@@ -1291,7 +1294,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	ret = mtk_wed_tx_buffer_alloc(dev);
  	if (ret)
  		goto out;
-@@ -2557,7 +2903,7 @@ mtk_wed_attach(struct mtk_wed_device *de
+@@ -2567,7 +2918,7 @@ mtk_wed_attach(struct mtk_wed_device *de
  	if (ret)
  		goto out;
  
@@ -1300,7 +1303,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		ret = mtk_wed_rro_alloc(dev);
  		if (ret)
  			goto out;
-@@ -2691,6 +3037,8 @@ mtk_wed_rx_ring_setup(struct mtk_wed_dev
+@@ -2701,6 +3052,8 @@ mtk_wed_rx_ring_setup(struct mtk_wed_dev
  	ring->wpdma = regs;
  	ring->flags |= MTK_WED_RING_CONFIGURED;
  
@@ -1309,7 +1312,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	/* WPDMA ->  WED */
  	wpdma_rx_w32(dev, idx, MTK_WED_RING_OFS_BASE, ring->desc_phys);
  	wpdma_rx_w32(dev, idx, MTK_WED_RING_OFS_COUNT, MTK_WED_RX_RING_SIZE);
-@@ -2884,6 +3232,16 @@ mtk_wed_setup_tc(struct mtk_wed_device *
+@@ -2894,6 +3247,16 @@ mtk_wed_setup_tc(struct mtk_wed_device *
  	}
  }
  
@@ -1326,7 +1329,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  void mtk_wed_add_hw(struct device_node *np, struct mtk_eth *eth,
  		    void __iomem *wdma, phys_addr_t wdma_phy,
  		    int index)
-@@ -2903,11 +3261,13 @@ void mtk_wed_add_hw(struct device_node *
+@@ -2913,11 +3276,13 @@ void mtk_wed_add_hw(struct device_node *
  		.irq_set_mask = mtk_wed_irq_set_mask,
  		.detach = mtk_wed_detach,
  		.ppe_check = mtk_wed_ppe_check,
@@ -1338,9 +1341,9 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		.ind_rx_ring_setup = mtk_wed_ind_rx_ring_setup,
 +		.rro_3_1_rx_ring_setup = mtk_wed_rro_3_1_rx_ring_setup,
  		.flow_flush = mtk_wed_flow_flush,
- 		.flow_idle = mtk_wed_flow_idle,
+ 		.flow_stats = mtk_wed_flow_stats,
  	};
-@@ -2951,14 +3311,17 @@ void mtk_wed_add_hw(struct device_node *
+@@ -2961,14 +3326,17 @@ void mtk_wed_add_hw(struct device_node *
  	hw->wdma = wdma;
  	hw->index = index;
  	hw->irq = irq;
@@ -1361,7 +1364,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		break;
  	default:
  	case 1:
-@@ -2966,6 +3329,7 @@ void mtk_wed_add_hw(struct device_node *
+@@ -2976,6 +3344,7 @@ void mtk_wed_add_hw(struct device_node *
  				"mediatek,pcie-mirror");
  		hw->hifsys = syscon_regmap_lookup_by_phandle(eth_np,
  				"mediatek,hifsys");
@@ -1694,7 +1697,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +				      void __iomem *regs);
  	void (*flow_flush)(struct mtk_wed_device *dev, u16 wcid,
  			   bool (*match)(const struct cfg80211_flow_info *info,
- 					 bool rx, void *arg),
+ 					 bool rx, const void *arg),
 @@ -261,13 +281,37 @@ mtk_wed_device_attach(struct mtk_wed_dev
  	return ret;
  }
@@ -1753,7 +1756,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +	((_dev)->ops->rro_3_1_rx_ring_setup(_dev, _regs))
  #define mtk_wed_device_flow_flush(_dev, _wcid, _match, _arg) \
  	(_dev)->ops->flow_flush(_dev, _wcid, _match, _arg)
- #define mtk_wed_device_flow_idle(_dev, _wcid, _match, _arg) \
+ #define mtk_wed_device_flow_stats(_dev, _wcid, _match, _arg, _lastused) \
 @@ -345,6 +391,7 @@ static inline bool mtk_wed_device_active
  #define mtk_wed_device_rro_rx_ring_setup(_dev, _ring, _regs) -ENODEV
  #define mtk_wed_device_msdu_pg_rx_ring_setup(_dev, _ring, _regs) -ENODEV
@@ -1761,4 +1764,4 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 +#define mtk_wed_device_rro_3_1_rx_ring_setup(_dev, _regs) -ENODEV
  #define mtk_wed_device_flow_flush(_dev, _wcid, _match, _arg) \
  	do { (void)(_match); (void)(_arg); } while (0)
- #define mtk_wed_device_flow_idle(_dev, _wcid, _match, _arg) \
+ #define mtk_wed_device_flow_stats(_dev, _wcid, _match, _arg, _lastused) \

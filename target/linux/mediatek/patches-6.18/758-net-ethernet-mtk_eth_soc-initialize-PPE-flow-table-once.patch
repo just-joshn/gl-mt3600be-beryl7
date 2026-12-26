@@ -24,7 +24,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -5907,11 +5907,11 @@ static int mtk_probe(struct platform_dev
+@@ -5914,11 +5914,11 @@ static int mtk_probe(struct platform_dev
  				err = -ENOMEM;
  				goto err_deinit_ppe;
  			}
@@ -40,7 +40,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	/* we run 2 devices on the same DMA ring so we need a dummy device
-@@ -5954,6 +5954,8 @@ static int mtk_probe(struct platform_dev
+@@ -5961,6 +5961,8 @@ static int mtk_probe(struct platform_dev
  
  err_unreg_netdev:
  	mtk_unreg_dev(eth);
@@ -62,7 +62,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  void mtk_flow_offload_unbind_wcid(struct mtk_eth *eth, int wed_index, u16 wcid,
 --- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
-@@ -818,9 +818,7 @@ int mtk_eth_setup_tc(struct net_device *
+@@ -846,9 +846,7 @@ int mtk_eth_setup_tc(struct net_device *
  	}
  }
  

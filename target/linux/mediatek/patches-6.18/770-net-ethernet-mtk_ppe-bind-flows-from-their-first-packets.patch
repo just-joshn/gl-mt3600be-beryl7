@@ -25,7 +25,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
-@@ -1405,7 +1405,11 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
+@@ -1467,7 +1467,11 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
  	      FIELD_PREP(MTK_PPE_BIND_LIMIT1_NON_L4, 1);
  	ppe_w32(ppe, MTK_PPE_BIND_LIMIT1, val);
  

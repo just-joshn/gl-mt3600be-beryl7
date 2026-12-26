@@ -20,7 +20,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_wed.c
 +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
-@@ -2283,20 +2283,26 @@ mtk_wed_wdma_rx_ring_setup(struct mtk_we
+@@ -2298,20 +2298,26 @@ mtk_wed_wdma_rx_ring_setup(struct mtk_we
  			   bool reset)
  {
  	struct mtk_wed_ring *wdma;
@@ -51,7 +51,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	wed_w32(dev, MTK_WED_WDMA_RING_RX(idx) + MTK_WED_RING_OFS_BASE,
  		wdma->desc_phys);
-@@ -2316,8 +2322,8 @@ mtk_wed_wdma_tx_ring_setup(struct mtk_we
+@@ -2331,8 +2337,8 @@ mtk_wed_wdma_tx_ring_setup(struct mtk_we
  		return -EINVAL;
  
  	wdma = &dev->tx_wdma[idx];
@@ -62,7 +62,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		return -ENOMEM;
  
  	if (mtk_wed_is_v3_or_greater(dev->hw)) {
-@@ -3008,8 +3014,8 @@ mtk_wed_tx_ring_setup(struct mtk_wed_dev
+@@ -3023,8 +3029,8 @@ mtk_wed_tx_ring_setup(struct mtk_wed_dev
  	if (WARN_ON(idx >= ARRAY_SIZE(dev->tx_ring)))
  		return -EINVAL;
  
@@ -73,7 +73,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		return -ENOMEM;
  
  	if (mtk_wed_wdma_rx_ring_setup(dev, idx, MTK_WED_WDMA_RING_SIZE,
-@@ -3083,8 +3089,8 @@ mtk_wed_rx_ring_setup(struct mtk_wed_dev
+@@ -3098,8 +3104,8 @@ mtk_wed_rx_ring_setup(struct mtk_wed_dev
  	if (WARN_ON(idx >= ARRAY_SIZE(dev->rx_ring)))
  		return -EINVAL;
  

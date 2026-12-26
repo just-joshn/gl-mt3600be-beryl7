@@ -128,7 +128,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		return;
  
  	nf_flow_offload_add(flow_table, flow);
-@@ -626,7 +638,8 @@ static void nf_flow_offload_gc_step(stru
+@@ -629,7 +641,8 @@ static void nf_flow_offload_gc_step(stru
  		if (test_bit(NF_FLOW_HW, &flow->flags)) {
  			if (!test_bit(NF_FLOW_HW_DYING, &flow->flags))
  				nf_flow_offload_del(flow_table, flow);
@@ -138,7 +138,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  				flow_offload_del(flow_table, flow);
  		} else {
  			flow_offload_del(flow_table, flow);
-@@ -802,6 +815,224 @@ void nf_flow_table_cleanup(struct net_de
+@@ -805,6 +818,224 @@ void nf_flow_table_cleanup(struct net_de
  }
  EXPORT_SYMBOL_GPL(nf_flow_table_cleanup);
  
@@ -363,7 +363,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  void nf_flow_table_free(struct nf_flowtable *flow_table)
  {
  	mutex_lock(&flowtable_lock);
-@@ -900,8 +1131,14 @@ static int __init nf_flow_table_module_i
+@@ -903,8 +1134,14 @@ static int __init nf_flow_table_module_i
  	if (ret)
  		goto out_bpf;
  
@@ -378,7 +378,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  out_bpf:
  	nf_flow_table_offload_exit();
  out_offload:
-@@ -911,6 +1148,7 @@ out_offload:
+@@ -914,6 +1151,7 @@ out_offload:
  
  static void __exit nf_flow_table_module_exit(void)
  {

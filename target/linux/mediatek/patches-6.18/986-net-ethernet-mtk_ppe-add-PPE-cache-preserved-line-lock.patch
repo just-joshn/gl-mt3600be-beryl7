@@ -26,7 +26,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
-@@ -80,6 +80,21 @@ static int mtk_ppe_wait_busy(struct mtk_
+@@ -82,6 +82,21 @@ static int mtk_ppe_wait_busy(struct mtk_
  	return ret;
  }
  
@@ -48,7 +48,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int mtk_ppe_mib_wait_busy(struct mtk_ppe *ppe)
  {
  	int ret;
-@@ -143,15 +158,110 @@ struct mtk_foe_accounting *mtk_ppe_mib_e
+@@ -145,15 +160,110 @@ struct mtk_foe_accounting *mtk_ppe_mib_e
  	return acct;
  }
  
@@ -160,7 +160,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	ppe_m32(ppe, MTK_PPE_CACHE_CTL, MTK_PPE_CACHE_CTL_EN,
  		enable * MTK_PPE_CACHE_CTL_EN);
-@@ -702,47 +812,59 @@ mtk_flow_entry_match(struct mtk_eth *eth
+@@ -726,47 +836,59 @@ mtk_flow_entry_match(struct mtk_eth *eth
  	return !memcmp(&entry->data.data, &data->data, len - 4);
  }
  
@@ -228,7 +228,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
  
  static bool
-@@ -784,13 +906,14 @@ void mtk_foe_entry_unbind(struct mtk_ppe
+@@ -808,13 +930,14 @@ void mtk_foe_entry_unbind(struct mtk_ppe
  {
  	struct mtk_flow_entry *cur;
  	struct hlist_node *tmp;
@@ -244,7 +244,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		goto out;
  	}
  
-@@ -798,10 +921,12 @@ void mtk_foe_entry_unbind(struct mtk_ppe
+@@ -822,10 +945,12 @@ void mtk_foe_entry_unbind(struct mtk_ppe
  		if (match->fn && !mtk_foe_subflow_match(ppe, cur, rx, match))
  			continue;
  
@@ -258,7 +258,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	spin_unlock_bh(&ppe_lock);
  }
  
-@@ -962,14 +1087,13 @@ __mtk_foe_entry_commit(struct mtk_ppe *p
+@@ -990,14 +1115,13 @@ __mtk_foe_entry_commit(struct mtk_ppe *p
  		acct->packets = 0;
  		acct->bytes = 0;
  	}
@@ -275,7 +275,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	hlist_del_init(&entry->list);
  	spin_unlock_bh(&ppe_lock);
  }
-@@ -984,6 +1108,7 @@ void mtk_ppe_flush_wcid(struct mtk_ppe *
+@@ -1012,6 +1136,7 @@ void mtk_ppe_flush_wcid(struct mtk_ppe *
  	unsigned int i, n = MTK_PPE_ENTRIES / ppe->eth->soc->hash_offset;
  	struct mtk_flow_entry *entry;
  	struct hlist_node *tmp;
@@ -283,7 +283,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	spin_lock_bh(&ppe_lock);
  	for (i = 0; i < n; i++) {
-@@ -993,11 +1118,13 @@ void mtk_ppe_flush_wcid(struct mtk_ppe *
+@@ -1021,11 +1146,13 @@ void mtk_ppe_flush_wcid(struct mtk_ppe *
  			    (wcid >= 0 && entry->wcid != wcid))
  				continue;
  
@@ -298,7 +298,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	spin_unlock_bh(&ppe_lock);
  }
  
-@@ -1314,6 +1441,8 @@ struct mtk_ppe *mtk_ppe_init(struct mtk_
+@@ -1376,6 +1503,8 @@ struct mtk_ppe *mtk_ppe_init(struct mtk_
  		ppe->acct_table = acct;
  	}
  
@@ -307,7 +307,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	mtk_ppe_debugfs_init(ppe, index);
  
  	return ppe;
-@@ -1422,8 +1551,6 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
+@@ -1484,8 +1613,6 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
  	ppe_w32(ppe, MTK_PPE_IP_PROTO_CHK,
  		MTK_PPE_IP_PROTO_CHK_IPV4 | MTK_PPE_IP_PROTO_CHK_IPV6);
  
@@ -316,7 +316,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	val = MTK_PPE_FLOW_CFG_IP6_3T_ROUTE |
  	      MTK_PPE_FLOW_CFG_IP6_5T_ROUTE |
  	      MTK_PPE_FLOW_CFG_IP6_6RD |
-@@ -1475,6 +1602,8 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
+@@ -1537,6 +1664,8 @@ void mtk_ppe_start(struct mtk_ppe *ppe)
  	      MTK_PPE_GLO_CFG_FLOW_DROP_UPDATE;
  	ppe_w32(ppe, MTK_PPE_GLO_CFG, val);
  
@@ -327,7 +327,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	if (mtk_is_netsys_v2_or_greater(ppe->eth)) {
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
-@@ -367,6 +367,8 @@ struct mtk_ppe {
+@@ -368,6 +368,8 @@ struct mtk_ppe {
  	struct rhashtable l2_flows;
  
  	void *acct_table;

@@ -25,7 +25,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -4993,8 +4993,12 @@ static int mtk_free_dev(struct mtk_eth *
+@@ -4999,8 +4999,12 @@ static int mtk_free_dev(struct mtk_eth *
  	int i;
  
  	for (i = 0; i < MTK_MAX_DEVS; i++) {
@@ -38,7 +38,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		free_netdev(eth->netdev[i]);
  	}
  
-@@ -5038,11 +5042,13 @@ static void mtk_sgmii_destroy(struct mtk
+@@ -5044,11 +5048,13 @@ static void mtk_sgmii_destroy(struct mtk
  
  static int mtk_cleanup(struct mtk_eth *eth)
  {
@@ -55,7 +55,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	return 0;
  }
-@@ -6068,31 +6074,24 @@ err_destroy_sgmii:
+@@ -6075,31 +6081,24 @@ err_destroy_sgmii:
  static void mtk_remove(struct platform_device *pdev)
  {
  	struct mtk_eth *eth = platform_get_drvdata(pdev);

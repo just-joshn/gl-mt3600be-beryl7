@@ -38,7 +38,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  };
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -4998,8 +4998,14 @@ static int mtk_free_dev(struct mtk_eth *
+@@ -5004,8 +5004,14 @@ static int mtk_free_dev(struct mtk_eth *
  		if (!eth->netdev[i])
  			continue;
  		mac = netdev_priv(eth->netdev[i]);
@@ -53,7 +53,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	for (i = 0; i < ARRAY_SIZE(eth->dsa_meta); i++) {
-@@ -5013,21 +5019,21 @@ static int mtk_free_dev(struct mtk_eth *
+@@ -5019,21 +5025,21 @@ static int mtk_free_dev(struct mtk_eth *
  
  static int mtk_unreg_dev(struct mtk_eth *eth)
  {
@@ -80,7 +80,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	return 0;
  }
-@@ -5640,7 +5646,10 @@ no_pcs:
+@@ -5647,7 +5653,10 @@ no_pcs:
  
  	if (MTK_HAS_CAPS(eth->soc->caps, MTK_QDMA)) {
  		mac->device_notifier.notifier_call = mtk_device_event;
@@ -92,7 +92,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (mtk_page_pool_enabled(eth))
-@@ -5651,8 +5660,12 @@ no_pcs:
+@@ -5658,8 +5667,12 @@ no_pcs:
  
  	return 0;
  
@@ -105,7 +105,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	return err;
  }
  
-@@ -5932,7 +5945,7 @@ static int mtk_probe(struct platform_dev
+@@ -5939,7 +5952,7 @@ static int mtk_probe(struct platform_dev
  		err = mtk_add_mac(eth, mac_np);
  		if (err) {
  			of_node_put(mac_np);
@@ -114,7 +114,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  		}
  	}
  
-@@ -5945,7 +5958,7 @@ static int mtk_probe(struct platform_dev
+@@ -5952,7 +5965,7 @@ static int mtk_probe(struct platform_dev
  
  		err = mtk_mac_assign_address(eth, i, true);
  		if (err)
@@ -123,7 +123,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	/* now actually assign MAC addresses to netdevs */
-@@ -5955,7 +5968,7 @@ static int mtk_probe(struct platform_dev
+@@ -5962,7 +5975,7 @@ static int mtk_probe(struct platform_dev
  
  		err = mtk_mac_assign_address(eth, i, false);
  		if (err)
@@ -132,7 +132,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	if (MTK_HAS_CAPS(eth->soc->caps, MTK_SHARED_INT)) {
-@@ -6061,7 +6074,6 @@ err_deinit_ppe:
+@@ -6068,7 +6081,6 @@ err_deinit_ppe:
  	mtk_mdio_cleanup(eth);
  err_free_dev:
  	mtk_free_dev(eth);

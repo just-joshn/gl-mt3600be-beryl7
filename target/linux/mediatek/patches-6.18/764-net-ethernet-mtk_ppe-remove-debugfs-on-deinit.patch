@@ -21,7 +21,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
-@@ -1276,7 +1276,8 @@ void mtk_ppe_deinit(struct mtk_eth *eth)
+@@ -1338,7 +1338,8 @@ void mtk_ppe_deinit(struct mtk_eth *eth)
  
  	for (i = 0; i < ARRAY_SIZE(eth->ppe); i++) {
  		if (!eth->ppe[i])
@@ -33,8 +33,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  }
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
-@@ -19,6 +19,8 @@ struct mtk_flow_match {
- 	void *arg;
+@@ -20,6 +20,8 @@ struct mtk_flow_match {
+ 	const void *arg;
  };
  
 +struct dentry;
@@ -42,7 +42,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define MTK_PPE_ENTRIES_SHIFT		4
  #define MTK_PPE_ENTRIES			(1024 << MTK_PPE_ENTRIES_SHIFT)
  #define MTK_PPE_HASH_MASK		(MTK_PPE_ENTRIES - 1)
-@@ -346,6 +348,7 @@ struct mtk_ppe {
+@@ -347,6 +349,7 @@ struct mtk_ppe {
  	void __iomem *base;
  	int version;
  	char dirname[5];
@@ -50,7 +50,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	bool accounting;
  
  	void *foe_table;
-@@ -426,6 +429,7 @@ void mtk_foe_entry_unbind(struct mtk_ppe
+@@ -427,6 +430,7 @@ void mtk_foe_entry_unbind(struct mtk_ppe
  int mtk_foe_entry_flow_idle(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
  			    bool rx, const struct mtk_flow_match *match);
  int mtk_ppe_debugfs_init(struct mtk_ppe *ppe, int index);

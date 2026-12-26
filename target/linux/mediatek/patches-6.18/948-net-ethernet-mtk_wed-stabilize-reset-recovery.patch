@@ -58,7 +58,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  mtk_wed_hwrro_buffer_alloc(struct mtk_wed_device *dev)
  {
  	int n_pages = MTK_WED_RX_PG_BM_CNT / MTK_WED_RX_BUF_PER_PAGE;
-@@ -2127,11 +2150,32 @@ mtk_wed_wpdma_tx_reset(struct mtk_wed_de
+@@ -2142,11 +2165,32 @@ mtk_wed_wpdma_tx_reset(struct mtk_wed_de
  }
  
  static void
@@ -92,7 +92,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	for (i = 0; i < ARRAY_SIZE(dev->tx_ring); i++) {
  		if (!dev->tx_ring[i].desc)
-@@ -2161,21 +2205,34 @@ mtk_wed_reset_dma(struct mtk_wed_device
+@@ -2176,21 +2220,34 @@ mtk_wed_reset_dma(struct mtk_wed_device
  
  	/* 3. reset WED TX BM */
  	wed_clr(dev, MTK_WED_CTRL, MTK_WED_CTRL_WED_TX_FREE_AGENT_EN);
@@ -131,7 +131,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	/* 4. reset WED WPDMA tx */
  	mtk_wed_wpdma_tx_reset(dev);
-@@ -2838,6 +2895,7 @@ mtk_wed_start(struct mtk_wed_device *dev
+@@ -2853,6 +2910,7 @@ mtk_wed_start(struct mtk_wed_device *dev
  	mtk_wed_amsdu_init(dev);
  
  	mtk_wed_dma_enable(dev);
@@ -157,7 +157,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int mtk_mdio_busy_wait(struct mtk_eth *eth)
  {
  	u32 val;
-@@ -4890,19 +4899,19 @@ static int mtk_do_ioctl(struct net_devic
+@@ -4896,19 +4905,19 @@ static int mtk_do_ioctl(struct net_devic
  
  static void mtk_prepare_for_reset(struct mtk_eth *eth)
  {
@@ -182,7 +182,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	/* adjust PPE configurations to prepare for reset */
-@@ -4923,7 +4932,7 @@ static void mtk_pending_work(struct work
+@@ -4929,7 +4938,7 @@ static void mtk_pending_work(struct work
  {
  	struct mtk_eth *eth = container_of(work, struct mtk_eth, pending_work);
  	unsigned long restart = 0;
@@ -191,7 +191,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	int i;
  
  	rtnl_lock();
-@@ -4970,13 +4979,13 @@ static void mtk_pending_work(struct work
+@@ -4976,13 +4985,13 @@ static void mtk_pending_work(struct work
  	for (i = MTK_GMAC1_ID;
  	     i <= (mtk_is_netsys_v3_or_greater(eth) ? MTK_GMAC3_ID : MTK_GMAC2_ID);
  	     i += 2) {
@@ -209,7 +209,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  
  	clear_bit(MTK_RESETTING, &eth->state);
-@@ -5798,6 +5807,7 @@ static int mtk_probe(struct platform_dev
+@@ -5805,6 +5814,7 @@ static int mtk_probe(struct platform_dev
  	}
  
  	spin_lock_init(&eth->page_lock);

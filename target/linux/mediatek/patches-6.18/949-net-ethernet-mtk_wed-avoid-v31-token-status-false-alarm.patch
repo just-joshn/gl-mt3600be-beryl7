@@ -17,7 +17,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 
 --- a/drivers/net/ethernet/mediatek/mtk_wed.c
 +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
-@@ -3114,7 +3114,9 @@ mtk_wed_irq_get(struct mtk_wed_device *d
+@@ -3129,7 +3129,9 @@ mtk_wed_irq_get(struct mtk_wed_device *d
  {
  	u32 val, ext_mask;
  

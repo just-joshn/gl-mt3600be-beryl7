@@ -25,8 +25,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
-@@ -1653,6 +1653,7 @@ int mtk_flow_offload_idle_wcid(struct mt
- 			       const struct mtk_flow_match *match);
+@@ -1654,6 +1654,7 @@ int mtk_flow_offload_stats_wcid(struct m
+ 				unsigned long *lastused);
  int mtk_flow_offload_cmd(struct mtk_eth *eth, struct flow_cls_offload *cls,
  			 int ppe_index);
 +void mtk_flow_offload_flush_wcid(struct mtk_eth *eth, int wdma_idx, int wcid);
@@ -35,7 +35,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.h
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.h
-@@ -318,6 +318,7 @@ struct mtk_flow_entry {
+@@ -319,6 +319,7 @@ struct mtk_flow_entry {
  	s8 wed_index;
  	s8 rx_wed_index;
  	u8 ppe_index;
@@ -43,7 +43,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	u16 hash;
  	u16 wcid;
  	u16 rx_wcid;
-@@ -424,6 +425,7 @@ int mtk_foe_entry_set_queue(struct mtk_e
+@@ -425,6 +426,7 @@ int mtk_foe_entry_set_queue(struct mtk_e
  			    unsigned int queue);
  int mtk_foe_entry_commit(struct mtk_ppe *ppe, struct mtk_flow_entry *entry);
  void mtk_foe_entry_clear(struct mtk_ppe *ppe, struct mtk_flow_entry *entry);
@@ -53,7 +53,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  int mtk_foe_entry_flow_idle(struct mtk_ppe *ppe, struct mtk_flow_entry *entry,
 --- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
-@@ -47,6 +47,9 @@ struct mtk_flow_data {
+@@ -48,6 +48,9 @@ struct mtk_flow_data {
  	} pppoe;
  };
  
@@ -63,7 +63,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static const struct rhashtable_params mtk_flow_ht_params = {
  	.head_offset = offsetof(struct mtk_flow_entry, node),
  	.key_offset = offsetof(struct mtk_flow_entry, cookie),
-@@ -306,6 +309,17 @@ mtk_flow_is_valid_idev(const struct mtk_
+@@ -327,6 +330,17 @@ mtk_flow_is_valid_idev(const struct mtk_
  	return false;
  }
  
@@ -81,7 +81,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  static int
  mtk_flow_offload_replace(struct mtk_eth *eth, struct flow_cls_offload *f,
  			 int ppe_index)
-@@ -317,6 +331,7 @@ mtk_flow_offload_replace(struct mtk_eth
+@@ -338,6 +352,7 @@ mtk_flow_offload_replace(struct mtk_eth
  	struct mtk_foe_entry foe;
  	struct mtk_flow_entry *entry;
  	int offload_type = 0;
@@ -89,7 +89,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	int wed_index = -1;
  	u16 addr_type = 0;
  	u16 wcid = 0;
-@@ -324,9 +339,19 @@ mtk_flow_offload_replace(struct mtk_eth
+@@ -345,9 +360,19 @@ mtk_flow_offload_replace(struct mtk_eth
  	int err = 0;
  	int i;
  
@@ -112,7 +112,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_META)) {
  		struct flow_match_meta match;
-@@ -565,6 +590,15 @@ mtk_flow_offload_replace(struct mtk_eth
+@@ -587,6 +612,15 @@ mtk_flow_offload_replace(struct mtk_eth
  	if (err < 0)
  		goto clear;
  
@@ -128,7 +128,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	return 0;
  
  clear:
-@@ -586,12 +620,7 @@ mtk_flow_offload_destroy(struct mtk_eth
+@@ -608,12 +642,7 @@ mtk_flow_offload_destroy(struct mtk_eth
  	if (!entry)
  		return -ENOENT;
  
@@ -142,7 +142,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  
  	return 0;
  }
-@@ -608,6 +637,11 @@ mtk_flow_offload_stats(struct mtk_eth *e
+@@ -630,6 +659,11 @@ mtk_flow_offload_stats(struct mtk_eth *e
  	if (!entry)
  		return -ENOENT;
  
@@ -154,8 +154,8 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	packets = entry->packets;
  	bytes = entry->bytes;
  	mtk_foe_entry_get_stats(eth->ppe[entry->ppe_index], entry, &idle);
-@@ -738,6 +772,21 @@ int mtk_flow_offload_idle_wcid(struct mt
- 	return data.idle;
+@@ -766,6 +800,21 @@ int mtk_flow_offload_stats_wcid(struct m
+ 	return 0;
  }
  
 +/* Called by WED when a station leaves, before its WCID can be reused */
@@ -178,7 +178,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  {
 --- a/drivers/net/ethernet/mediatek/mtk_wed.c
 +++ b/drivers/net/ethernet/mediatek/mtk_wed.c
-@@ -2430,6 +2430,12 @@ mtk_wed_flow_idle(struct mtk_wed_device
+@@ -2445,6 +2445,12 @@ mtk_wed_flow_stats(struct mtk_wed_device
  }
  
  static void
@@ -191,7 +191,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  mtk_wed_configure_irq(struct mtk_wed_device *dev, u32 irq_mask)
  {
  	u32 wdma_mask = FIELD_PREP(MTK_WDMA_INT_MASK_RX_DONE, GENMASK(1, 0));
-@@ -3339,6 +3345,7 @@ void mtk_wed_add_hw(struct device_node *
+@@ -3354,6 +3360,7 @@ void mtk_wed_add_hw(struct device_node *
  		.irq_set_mask = mtk_wed_irq_set_mask,
  		.detach = mtk_wed_detach,
  		.ppe_check = mtk_wed_ppe_check,
@@ -228,7 +228,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  #define mtk_wed_device_dma_reset(_dev) do {} while (0)
 --- a/drivers/net/ethernet/mediatek/mtk_ppe.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
-@@ -949,6 +949,33 @@ void mtk_foe_entry_clear(struct mtk_ppe
+@@ -977,6 +977,33 @@ void mtk_foe_entry_clear(struct mtk_ppe
  	spin_unlock_bh(&ppe_lock);
  }
  

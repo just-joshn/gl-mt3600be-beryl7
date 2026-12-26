@@ -44,7 +44,7 @@ Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
  	}
  	n_pages = dev->tx_buf_ring.size / MTK_WED_BUF_PER_PAGE;
  
-@@ -1750,14 +1750,14 @@ mtk_wed_hw_init(struct mtk_wed_device *d
+@@ -1765,14 +1765,14 @@ mtk_wed_hw_init(struct mtk_wed_device *d
  			MTK_WED_TX_TKID_CTRL_FREE_FORMAT);
  
  		wed_w32(dev, MTK_WED_TX_BM_INIT_PTR,
