@@ -1,0 +1,77 @@
+From 6ed628e598a2177a09d1b733c913cece95d5fc11 Mon Sep 17 00:00:00 2001
+From: Brien Oberstein <coderbri@gmail.com>
+Date: Wed, 16 Dec 2026 17:05:54 +0000
+Subject: [PATCH] net: ethernet: mtk_eth_soc: set MIB counting before a PPE
+ entry binds
+
+__mtk_foe_entry_commit() writes the entry's body, then ib1, which binds
+it, and only then sets the MIB counting bit in its ib2. If the PPE reads
+the entry between the ib1 and ib2 writes, it forwards the flow's packets
+without counting them, and they are missing from the byte and packet
+counts the driver reports to the flowtable, and from there to conntrack.
+That lasts until the cache clear that ends the commit makes the PPE read
+the entry again, so only a few packets can be missed.
+
+Set the bit in the entry before it is copied into the table, as
+MediaTek's own SDK driver does, so an entry is counted from the moment
+it binds. The bit goes into the entry rather than the table's copy
+because mtk_foe_entry_ib2() finds ib2 from the packet type in the ib1
+it is given, and until ib1 is written, the table's copy holds the type
+of the slot's previous entry.
+
+The order also matters beyond this window. MediaTek's driver does not
+clear the PPE cache after binding a new entry, and a change that brings
+this driver in line with it would leave an entry read mid-commit
+uncounted for as long as the PPE keeps it cached. With the bit written
+first, no such entry exists.
+
+The issue was found by an AI coding assistant (Claude) comparing this
+driver with MediaTek's SDK driver. It has not been triggered, and no
+reproducer was written: the window is a few stores long.
+
+Build-tested on net-next (arm64, W=1, no new warnings). In the
+generated code only __mtk_foe_entry_commit() changes, where the ib2
+store now precedes the copy into the table. Tested on MT7986 with
+OpenWrt's 6.12 kernel, with other fixes to this driver: every freshly
+bound test flow had the counting bit set in its entry's ib2, and its
+packets were counted, before and after a stop and start of the PPEs.
+No kernel selftest covers this hardware. The patch and this
+message were written with Claude.
+
+Link: https://patchwork.kernel.org/project/netdevbpf/patch/20261216-mtk-ppe-mib-counting-v2-2-9c013ce46845@gmail.com/
+Fixes: 3fbe4d8c0e53 ("net: ethernet: mtk_eth_soc: ppe: add support for flow accounting")
+Signed-off-by: Brien Oberstein <coderbri@gmail.com>
+[Josh: this tree no longer clears the PPE cache after a bind, so an entry
+read in the middle of a commit would stay uncounted while it is cached]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
+---
+--- a/drivers/net/ethernet/mediatek/mtk_ppe.c
++++ b/drivers/net/ethernet/mediatek/mtk_ppe.c
+@@ -1095,19 +1095,20 @@ __mtk_foe_entry_commit(struct mtk_ppe *p
+ 					 timestamp);
+ 	}
+ 
+-	hwe = mtk_foe_get_entry(ppe, hash);
+-	memcpy(&hwe->data, &entry->data, eth->soc->foe_entry_size - sizeof(hwe->ib1));
+-	wmb();
+-	hwe->ib1 = entry->ib1;
+-
+ 	if (ppe->accounting) {
+ 		if (mtk_is_netsys_v2_or_greater(eth))
+ 			val = MTK_FOE_IB2_MIB_CNT_V2;
+ 		else
+ 			val = MTK_FOE_IB2_MIB_CNT;
+-		*mtk_foe_entry_ib2(eth, hwe) |= val;
++		*mtk_foe_entry_ib2(eth, entry) |= val;
+ 	}
+ 
++	hwe = mtk_foe_get_entry(ppe, hash);
++	memcpy(&hwe->data, &entry->data, eth->soc->foe_entry_size - sizeof(hwe->ib1));
++	/* the rest of the entry must be visible before ib1 binds it */
++	wmb();
++	hwe->ib1 = entry->ib1;
++
+ 	dma_wmb();
+ 
+ 	acct = mtk_ppe_mib_entry_read(ppe, hash);
