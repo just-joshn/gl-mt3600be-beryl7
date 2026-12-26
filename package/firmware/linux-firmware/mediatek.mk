@@ -106,7 +106,12 @@ define Download/mt7987-2p5g-phy-pmb
 endef
 $(eval $(call Download,mt7987-2p5g-phy-pmb))
 
-Package/mt7987-2p5g-phy-firmware = $(call Package/firmware-default,MT7987 built-in 2.5G Ethernet PHY firmware,@TARGET_mediatek_filogic +kmod-phy-mediatek-2p5g,nonshared)
+define Package/mt7987-2p5g-phy-firmware
+  $(call Package/firmware-default,MT7987 built-in 2.5G Ethernet PHY firmware,@TARGET_mediatek_filogic +kmod-phy-mediatek-2p5g,nonshared)
+# WHENCE does not list the v7.3 file: take the licence from the DSP table
+  LICENSE_CMD:=$(SCRIPT_DIR)/whence-licenses.sh $(PKG_BUILD_DIR)
+endef
+
 define Package/mt7987-2p5g-phy-firmware/install
 	$(INSTALL_DIR) $(1)/lib/firmware/mediatek/mt7987
 	$(INSTALL_DATA) \
