@@ -1,0 +1,35 @@
+#!/bin/bash
+# Read the hardware offload state of the real router and save it as evidence.
+# Usage: router-readout [ADDRESS]    (default: 192.168.1.1)
+set -euo pipefail
+file=${BERYL7_VERIFY_CACHE:-$HOME/.cache/beryl7-verify}/router-$(date +%Y%m%d-%H%M%S).txt
+mkdir -p "$(dirname "$file")"
+
+ssh -o BatchMode=yes -o ConnectTimeout=5 "root@${1:-192.168.1.1}" sh -s <<'EOF' | tee "$file"
+show() { printf '%-34s %s\n' "$1" "$2"; }
+. /etc/openwrt_release
+show "board" "$(cat /tmp/sysinfo/board_name)"
+show "revision" "$DISTRIB_REVISION"
+show "uptime" "$(cut -d. -f1 /proc/uptime) s"
+show "WED enabled" "$(cat /sys/module/mt7996e/parameters/wed_enable)"
+show "PPE bound flows" "$(cat /sys/kernel/debug/ppe*/bind | grep -c ' BND ')"
+show "PPE bound flows to Wi-Fi clients" "$(cat /sys/kernel/debug/ppe*/bind | grep -c 'wdma_wcid=')"
+show "conntrack flows in hardware" "$(grep -c '\[HW_OFFLOAD\]' /proc/net/nf_conntrack)"
+show "flow offload settings" "$(uci -q get firewall.@defaults[0].flow_offloading) $(uci -q get firewall.@defaults[0].flow_offloading_hw)"
+show "5 GHz TX burst" "$(uci -q get wireless.radio1.tx_queue_data2_burst || echo unset)"
+show "status LED white, blue" "$(cat /sys/class/leds/white:status/brightness) $(cat /sys/class/leds/blue:status/brightness)"
+show "SoC temperature" "$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000)) C"
+show "kernel warnings and oopses" "$(dmesg | grep -cE 'WARNING:|BUG:|Oops|Call trace')"
+show "Wi-Fi firmware crash recoveries" "$(dmesg | grep -c 'indicated firmware crash')"
+echo
+echo "RX interrupts per CPU (RSS):"
+grep -E 'ethernet-rx[0-9]' /proc/interrupts
+echo
+echo "firmware:"
+dmesg | grep -oE '(2.5GbE PHY|WM Firmware|HW/SW Version).*' | sort -u
+echo
+echo "radios:"
+iwinfo | grep -oE '(Mode: .*|Tx-Power: [0-9]+ dBm)'
+iw phy | grep -E 'Idx|RTS Threshold'
+EOF
+echo "saved to $file"
