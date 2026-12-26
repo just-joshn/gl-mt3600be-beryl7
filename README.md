@@ -185,7 +185,7 @@ These defaults differ from OpenWrt on this router:
 
 - Wi-Fi hardware offloading (WED 3.1) is enabled.
 - Hardware flow offloading is enabled on first boot, unless the firewall already sets flow offloading or an SQM queue is enabled.
-- The 5 GHz radio uses a 4 ms TX burst, unless `tx_queue_data2_burst` is already set.
+- The 5 GHz radio uses a 4 ms TX burst, unless `tx_queue_data2_burst` is set.
 - The firewall rule `DNS-answers-VI`, added on first boot, marks the router's DNS answers CS5, so a download to the same Wi-Fi client does not delay or drop them.
 - The status LED shows the WAN state: white while online, blinking blue while offline, blue during boot, failsafe and upgrade.
 - The MT7987 2.5G PHY uses firmware v7.3 from MediaTek's feed, downloaded at a fixed commit and checked by hash.

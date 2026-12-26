@@ -751,6 +751,25 @@ ucidef_set_wireless_mac_count() {
 	json_select ..
 }
 
+ucidef_set_wireless_tx_burst() {
+	local band="$1"
+	local burst="$2"
+
+	case "$band" in
+	2g|5g|6g) ;;
+	*) return;;
+	esac
+	[ -z "$burst" ] && return
+
+	json_select_object wlan
+		json_select_object defaults
+			json_select_object tx_burst
+				json_add_string "$band" "$burst"
+			json_select ..
+		json_select ..
+	json_select ..
+}
+
 ucidef_set_root_password_plain() {
 	local passwd="$1"
 	json_select_object credentials

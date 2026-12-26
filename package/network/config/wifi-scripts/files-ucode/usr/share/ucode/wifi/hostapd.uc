@@ -5,6 +5,7 @@ import {
 	wiphy_info, wiphy_band, wiphy_ext_feature
 } from 'wifi.common';
 import { validate } from 'wifi.validate';
+import { board_wlan } from 'wifi.utils';
 import * as netifd from 'wifi.netifd';
 import * as iface from 'wifi.iface';
 import * as nl80211 from 'nl80211';
@@ -48,6 +49,8 @@ function set_device_defaults(config) {
 			config.band = '2g';
 			break;
 		}
+
+	set_default(config, 'tx_queue_data2_burst', board_wlan()?.defaults?.tx_burst?.[config.band]);
 }
 
 /* setup sylog / stdout */
