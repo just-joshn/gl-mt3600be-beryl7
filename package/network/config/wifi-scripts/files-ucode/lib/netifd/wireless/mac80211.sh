@@ -65,6 +65,13 @@ function get_channel_frequency(band, channel) {
 	}
 }
 
+// the default RTS threshold of the driver
+function default_rts(phy) {
+	let driver = fs.basename(fs.readlink(`/sys/class/ieee80211/${phy}/device/driver`) ?? '');
+
+	return driver == 'mt7996e' ? 2347 : 'off';
+}
+
 function setup_phy(phy, config, data) {
 	if (config.channel == "auto")
 		config.channel = 0;
@@ -114,14 +121,15 @@ function setup_phy(phy, config, data) {
 
 	if (config.frag)
 		system(`iw phy ${phy} set frag ${config.frag}`);
-	// RTS off without the option, so that removing it takes effect;
+	// The default without the option, so that removing it takes effect:
+	// off, except on mt7996, whose default keeps RTS for aggregates;
 	// rts_threshold is set here, not by hostapd, which would set it for
 	// all radios of a phy with radios; -1 and 2347 or more mean off
 	let rts = config.rts || null;
-	if (rts == null && config.rts_threshold != null &&
-	    config.rts_threshold >= 0 && config.rts_threshold < 2347)
-		rts = config.rts_threshold;
-	system(`iw phy ${phy} set rts ${rts ?? 'off'}${radio}`);
+	if (rts == null && config.rts_threshold != null)
+		rts = (config.rts_threshold >= 0 && config.rts_threshold < 2347) ?
+			config.rts_threshold : 'off';
+	system(`iw phy ${phy} set rts ${rts ?? default_rts(phy)}${radio}`);
 
 	txq.setup(phy, config);
 }
