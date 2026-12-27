@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Check that an offloaded flow cannot reach a Wi-Fi client that got a reused WCID.
+
+  check               compare the covered code with the model's record, then run the model
+  check model RUN...  only do these model runs. "fixed" is the model with the known bugs fixed
+  check source DIR    write the patched files to DIR, to read the code that the build compiles
+  check spec RUN DIR  write the spec and config of one model run to DIR, for /statechart
+  check sync          record the covered code at HEAD, after you confirmed that the model describes it
+
+Exit code 0: the code is as recorded, and every model run ended as expected.
+Needs git, curl, tar, patch and Java 11 or later. Downloads go to ~/.cache/beryl7-wcid-reuse.
+"""
+import concurrent.futures
+import difflib
+import hashlib
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SKILL = pathlib.Path(__file__).resolve().parents[1]
+REPO = pathlib.Path(subprocess.check_output(
+    ["git", "-C", SKILL, "rev-parse", "--show-toplevel"], text=True).strip())
+CACHE = pathlib.Path(os.environ.get("BERYL7_WCID_CACHE", pathlib.Path.home() / ".cache/beryl7-wcid-reuse"))
+RECORD = SKILL / "covered"
+TLA2TOOLS = ("https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+             "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88")
+
+# The files that the model describes, by source tree.
+FILES = {
+    "linux": ["drivers/net/ethernet/mediatek/mtk_ppe.c",
+              "drivers/net/ethernet/mediatek/mtk_ppe_offload.c",
+              "drivers/net/ethernet/mediatek/mtk_wed.c"],
+    "mt76": ["mac80211.c", "mt7996/init.c", "mt7996/mac.c", "mt7996/main.c", "mt7996/mcu.c"],
+    "mac80211": ["net/mac80211/iface.c", "net/mac80211/link.c", "net/mac80211/sta_info.c",
+                 "net/mac80211/util.c"],
+}
+
+# A function that matches touches the state that the model is about, so it has
+# to be in the record, even if only to say why the model leaves it out.
+GUARDED = {
+    "linux": r"mtk_flow_flush_seq|->stale|hlist_(add_head|del_init)\(&\w+->list|__mtk_foe_entry_commit\("
+             r"|\bmtk_foe_entry_commit\(|flush_wcid\(|mtk_wdma\.wcid",
+    "mt76": r"wcid_mask\b|msta->deflink_id = |rcu_assign_pointer\(msta->link|ppe_flush_wcid\("
+            r"|mt7996_mac_sta_(remove|add)_links?\(|mt7996_mac_sta_flush_wed\(|mtk_wdma\.wcid",
+    "mac80211": r"\bsta_info_hash_(add|del)\(|net_fill_forward_path|drv_change_sta_links\("
+                r"|IEEE80211_STA_NOTEXIST|->uploaded = ",
+}
+
+SETTLED, DEAD, ALWAYS = "NeverToOtherStationOnceSettled", "NeverToDeadLink", "NeverToOtherStation"
+# name: (what it is, Events, Fails, Edits, invariants, do they hold)
+RUNS = {
+    "code": ("the code as recorded", "mlo reset", "", "", [SETTLED, DEAD], True),
+    "code-assoc": ("the code as recorded, stations added as associated", "mlo assoc", "", "", [SETTLED, DEAD], True),
+    "bug-1-assoc": ("KNOWN BUG 1, ASSOC fails for a new station", "assoc", "assoc", "", [SETTLED], False),
+    "bug-1-link": ("KNOWN BUG 1, a link add fails after a reset", "mlo reset", "link", "", [SETTLED], False),
+    "bug-2": ("KNOWN BUG 2, a reset skips a station that is being added", "assoc reset", "", "", [SETTLED], False),
+    "bug-3": ("KNOWN BUG 3, a rule is used before its recheck", "", "", "", [ALWAYS], False),
+    "no-recheck": ("break: REPLACE does not recheck", "", "", "no-recheck", [SETTLED], False),
+    "seq-after-resolve": ("break: REPLACE reads the count after it resolved the WCID", "", "",
+                          "seq-after-resolve", [SETTLED], False),
+    "flush-without-seq": ("break: the flush does not count", "", "", "flush-without-seq", [SETTLED], False),
+    "flush-keeps-entry-linked": ("break: the flush leaves the entry in foe_flow", "", "",
+                                 "flush-keeps-entry-linked", [SETTLED], False),
+    "no-flush-on-leave": ("break: no flush when a station leaves", "", "", "no-flush-on-leave", [SETTLED], False),
+    "reset-flushes-first": ("break: the reset flushes before it unlinks", "mlo reset", "",
+                            "reset-flushes-first", [SETTLED], False),
+    "change-links-flushes-first": ("break: a link change flushes before it unlinks", "mlo", "",
+                                   "change-links-flushes-first", [DEAD], False),
+}
+# Slower, and only of use to someone who fixes the bugs.
+ON_REQUEST = {
+    "fixed": ("the three bugs fixed", "mlo reset assoc", "assoc link",
+              "flush-in-remove-link reset-walks-wcid-table recheck-under-ppe-lock", [ALWAYS, DEAD], True),
+}
+
+
+def die(message):
+    sys.exit(f"check: {message}")
+
+
+def run(*command, **options):
+    done = subprocess.run([str(c) for c in command], capture_output=True, **options)
+    if done.returncode:
+        die(f"{' '.join(map(str, command))} failed:\n{(done.stdout + done.stderr).decode(errors='replace')}")
+    return done.stdout
+
+
+# The patched source
+
+
+def makefile_value(text, name):
+    match = re.search(rf"^{re.escape(name)}\s*:?=\s*(\S+)", text, re.M)
+    return match[1] if match else die(f"no {name} in the makefile")
+
+
+def download(url, sha256, target):
+    run("curl", "-fsSL", "--retry", "3", "-o", target, url)
+    actual = hashlib.sha256(target.read_bytes()).hexdigest()
+    if actual != sha256:
+        die(f"{url} has SHA-256 {actual}, expected {sha256}")
+
+
+def pristine(tree, repo):
+    """The upstream files of a tree at the version that the repo pins, from the cache if it can."""
+    if tree == "linux":
+        series = makefile_value((repo / "target/linux/mediatek/Makefile").read_text(), "KERNEL_PATCHVER")
+        pin = (repo / f"target/linux/generic/kernel-{series}").read_text()
+        version = series + makefile_value(pin, f"LINUX_VERSION-{series}")
+        key = makefile_value(pin, f"LINUX_KERNEL_HASH-{version}")
+        url = f"https://cdn.kernel.org/pub/linux/kernel/v{version[0]}.x/linux-{version}.tar.xz"
+        top = f"linux-{version}"
+    elif tree == "mac80211":
+        pin = (repo / "package/kernel/mac80211/Makefile").read_text()
+        version, key = makefile_value(pin, "PKG_SOURCE_VERSION"), makefile_value(pin, "PKG_HASH")
+        url = f"https://github.com/openwrt/backports/releases/download/backports-v{version}/backports-{version}.tar.zst"
+        top = f"backports-{version}"
+    else:
+        pin = (repo / "package/kernel/mt76/Makefile").read_text()
+        url, key = makefile_value(pin, "PKG_SOURCE_URL"), makefile_value(pin, "PKG_SOURCE_VERSION")
+
+    kept = CACHE / f"{tree}-{key[:16]}"
+    if all((kept / name).is_file() for name in FILES[tree]):
+        return kept
+    print(f"       downloading {url}", file=sys.stderr)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=CACHE) as scratch:
+        scratch = pathlib.Path(scratch)
+        out = scratch / "out"
+        out.mkdir()
+        if tree == "mt76":
+            run("git", "init", "-q", scratch / "git")
+            run("git", "-C", scratch / "git", "fetch", "-q", "--depth", "1", url, key)
+            for name in FILES[tree]:
+                (out / name).parent.mkdir(parents=True, exist_ok=True)
+                (out / name).write_bytes(run("git", "-C", scratch / "git", "show", f"{key}:{name}"))
+        else:
+            download(url, key, scratch / "source.tar")
+            run("tar", "-xf", scratch / "source.tar", "-C", out, "--strip-components", "1",
+                *[f"{top}/{name}" for name in FILES[tree]])
+        shutil.rmtree(kept, ignore_errors=True)
+        out.rename(kept)
+    return kept
+
+
+def patch_dirs(tree, repo):
+    """In the order in which the build applies them, see include/quilt.mk."""
+    if tree == "linux":
+        series = makefile_value((repo / "target/linux/mediatek/Makefile").read_text(), "KERNEL_PATCHVER")
+        generic, target = repo / "target/linux/generic", repo / "target/linux/mediatek"
+        return [generic / f"backport-{series}", generic / f"pending-{series}", generic / f"hack-{series}",
+                target / f"patches-{series}"]
+    if tree == "mac80211":
+        return [repo / "package/kernel/mac80211/patches" / name for name in ("build", "subsys")]
+    return [repo / "package/kernel/mt76/patches"]
+
+
+def write_source(repo, out):
+    """Write the covered files with the repo's patches applied."""
+    for tree, names in FILES.items():
+        root = out / tree
+        shutil.copytree(pristine(tree, repo), root)
+        for directory in patch_dirs(tree, repo):
+            for patch in sorted(directory.glob("*.patch")):
+                parts = re.split(rb"(?m)^(?=--- \S+[^\n]*\n\+\+\+ )", patch.read_bytes())[1:]
+                ours = [p for p in parts
+                        if any(re.match(rb"--- [^\n]*\n\+\+\+ [^/\s]+/" + re.escape(n.encode()) + rb"\s", p)
+                               for n in names)]
+                if ours:
+                    done = subprocess.run(["patch", "-p1", "-s", "-N", "--no-backup-if-mismatch", "-d", root],
+                                          input=b"".join(ours), capture_output=True)
+                    if done.returncode:
+                        die(f"{patch.relative_to(repo)} does not apply:\n{done.stdout.decode(errors='replace')}")
+
+
+def functions(text):
+    """Every function of a kernel C file: its body ends at the first } in column 0."""
+    found = {}
+    for match in re.finditer(r"^(?:[A-Za-z_][^\n;={}()]*\n)?(?:[A-Za-z_][^\n;={}()]*[ *])?(\w+)\([^;{}]*\)[^;{}()]*\n\{\n.*?^\}",
+                             text, re.M | re.S):
+        found[match[1]] = match[0]
+    return found
+
+
+def covered_source(repo):
+    with tempfile.TemporaryDirectory() as out:
+        out = pathlib.Path(out)
+        write_source(repo, out / "source")
+        return {(tree, name): functions((out / "source" / tree / name).read_text())
+                for tree, names in FILES.items() for name in names}
+
+
+def digest(body):
+    return hashlib.sha256(body.encode()).hexdigest()[:12]
+
+
+def read_record():
+    sync, rows = None, []
+    for line in RECORD.read_text().splitlines():
+        if line.startswith("sync "):
+            sync = line.split()[1]
+        elif line and not line.startswith("#"):
+            tree, name, function, sha, note = line.split(None, 4)
+            rows.append((tree, name, function, sha, note))
+    return sync, rows
+
+
+def source_at(commit):
+    with tempfile.TemporaryDirectory() as scratch:
+        archive = subprocess.run(["git", "-C", REPO, "archive", commit, "target/linux/generic",
+                                  "target/linux/mediatek", "package/kernel/mt76", "package/kernel/mac80211"],
+                                 capture_output=True)
+        if archive.returncode:
+            return None
+        subprocess.run(["tar", "-xf", "-", "-C", scratch], input=archive.stdout, check=True)
+        return covered_source(pathlib.Path(scratch))
+
+
+def check_source():
+    sync, rows = read_record()
+    now = covered_source(REPO)
+    changed = [(row, now[row[0], row[1]].get(row[2])) for row in rows
+               if digest(now[row[0], row[1]].get(row[2], "")) != row[3]]
+    known = {row[:3] for row in rows}
+    new = [(tree, name, function) for (tree, name), bodies in now.items() for function, body in bodies.items()
+           if (tree, name, function) not in known and re.search(GUARDED[tree], body)]
+    if not changed and not new:
+        print(f"ok     source                     {len(rows)} functions are as recorded at {sync[:10]}")
+        return True
+
+    before = source_at(sync) if changed else None
+    if changed and before is None:
+        print(f"       commit {sync} is not in this clone, so there is no diff to show")
+    for (tree, name, function, _, note), body in changed:
+        print(f"CHANGED  {function}() in {tree}/{name}\n         in the model: {note}")
+        old = before[tree, name].get(function, "") if before else ""
+        if old and body:
+            print("\n".join(difflib.unified_diff(old.splitlines(), body.splitlines(), "recorded", "now", "", "", 3, "")))
+        elif not body:
+            print("         it is gone: renamed, moved, or removed")
+    for tree, name, function in new:
+        print(f"NEW      {function}() in {tree}/{name} touches state of the model, and is not in the record")
+    print("FAIL   source                     the code is not as recorded, so the runs below may not be about it")
+    return False
+
+
+def sync_record():
+    paths = ["target/linux/generic", "target/linux/mediatek", "package/kernel/mt76", "package/kernel/mac80211"]
+    if run("git", "-C", REPO, "status", "--porcelain", "--", *paths).strip():
+        die("commit the changes under " + ", ".join(paths) + " first: the record names a commit")
+    now = covered_source(REPO)
+    head = run("git", "-C", REPO, "rev-parse", "HEAD").decode().strip()
+    lines = []
+    for line in RECORD.read_text().splitlines():
+        if line.startswith("sync "):
+            line = f"sync {head}"
+        elif line and not line.startswith("#"):
+            tree, name, function, _, note = line.split(None, 4)
+            body = now[tree, name].get(function) or die(f"no {function}() in {tree}/{name}: correct its line")
+            line = f"{tree:8} {name:47} {function:33} {digest(body)}  {note}"
+        lines.append(line)
+    RECORD.write_text("\n".join(lines) + "\n")
+    print(f"recorded {head[:10]}")
+
+
+# The model
+
+
+def tla2tools():
+    jar = CACHE / "tla2tools-1.7.4.jar"
+    if not jar.is_file():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        partial = CACHE / f"tla2tools.{os.getpid()}"
+        download(*TLA2TOOLS, partial)
+        partial.rename(jar)
+    if subprocess.run(["java", "-version"], capture_output=True).returncode:
+        die("Java 11 or later is not on the PATH")
+    return jar
+
+
+def names(words):
+    return "{" + ", ".join(f'"{word}"' for word in words.split()) + "}"
+
+
+def write_spec(jar, name, out):
+    _, events, fails, edits, invariants, _ = {**RUNS, **ON_REQUEST}[name]
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copy(SKILL / "WcidReuse.tla", out)
+    run("java", "-cp", jar, "pcal.trans", "-nocfg", "WcidReuse.tla", cwd=out)
+    (out / "WcidReuse.cfg").write_text(f"""SPECIFICATION Spec
+CONSTANTS
+    Wcids = {{w1, w2, w3}}
+    Events = {names(events)}
+    Fails = {names(fails)}
+    Edits = {names(edits)}
+SYMMETRY WcidsAlike
+INVARIANTS {" ".join(invariants)}
+""")
+
+
+def check_run(jar, name, out):
+    what, _, _, _, invariants, holds = {**RUNS, **ON_REQUEST}[name]
+    write_spec(jar, name, out)
+    log = subprocess.run(["java", "-Xmx3g", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-workers",
+                          str(max(1, (os.cpu_count() or 4) // 2)), "-metadir", out / "states", "WcidReuse.tla"],
+                         cwd=out, capture_output=True, text=True).stdout
+    (out / "tlc.out").write_text(log)
+    shutil.rmtree(out / "states", ignore_errors=True)
+    states = re.findall(r"([\d,]+) distinct states found", log)[-1:] or ["no"]
+    broken = re.findall(r"Invariant (\w+) is violated", log)
+    if "Model checking completed. No error has been found." in log:
+        ok, result = holds, "holds"
+    elif broken:
+        ok, result = not holds, f"breaks {broken[0]}"
+    else:
+        ok, result = False, "TLC FAILED"
+    print(f"{'ok  ' if ok else 'FAIL'}   {name:26} {what}: {result} ({states[0]} states)", flush=True)
+    if not ok:
+        print(f"       expected {', '.join(invariants)} to {'hold' if holds else 'break'}. Spec, config and tlc.out: {out}")
+    return ok
+
+
+def check_model(runs):
+    jar = tla2tools()
+    out = pathlib.Path(tempfile.mkdtemp(prefix="wcid-reuse-"))
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda name: check_run(jar, name, out / name), runs))
+    if all(results):
+        shutil.rmtree(out)
+    return all(results)
+
+
+def main(arguments):
+    match arguments:
+        case []:
+            source, model = check_source(), check_model(RUNS)
+            if not source:
+                print("FAIL   The code changed. Read 'When the code changed' in SKILL.md.")
+            if not model:
+                print("FAIL   The model did not do what it should. Read 'A bug, or an error in the model' in SKILL.md.")
+            sys.exit(0 if source and model else 1)
+        case ["model", *runs] if runs and {*runs} <= {*RUNS, *ON_REQUEST}:
+            sys.exit(0 if check_model(runs) else 1)
+        case ["source", out]:
+            write_source(REPO, pathlib.Path(out))
+        case ["spec", name, out] if name in {**RUNS, **ON_REQUEST}:
+            write_spec(tla2tools(), name, pathlib.Path(out))
+        case ["sync"]:
+            sync_record()
+        case _:
+            sys.exit(f"{__doc__}\nRuns: {', '.join([*RUNS, *ON_REQUEST])}")
+
+
+main(sys.argv[1:])
