@@ -299,8 +299,10 @@ INVARIANTS {" ".join(this.invariants)}
 def check_run(jar, name, out):
     this = RUNS[name]
     write_spec(jar, name, out)
-    log = subprocess.run(["java", "-Xmx3g", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-workers",
-                          str(max(1, (os.cpu_count() or 4) // 2)), "-metadir", out / "states", "WcidReuse.tla"],
+    # TLC unpacks its standard modules into java.io.tmpdir, where parallel runs would delete each other's
+    log = subprocess.run(["java", "-Xmx3g", "-XX:+UseParallelGC", f"-Djava.io.tmpdir={out}", "-cp", jar,
+                          "tlc2.TLC", "-workers", str(max(1, (os.cpu_count() or 4) // 2)),
+                          "-metadir", out / "states", "WcidReuse.tla"],
                          cwd=out, capture_output=True, text=True).stdout
     (out / "tlc.out").write_text(log)
     shutil.rmtree(out / "states", ignore_errors=True)
