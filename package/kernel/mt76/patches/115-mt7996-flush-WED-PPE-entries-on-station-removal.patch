@@ -21,7 +21,7 @@ path.
 
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Paul-Louis Charrière <plcharriere@gmail.com>
-[Josh: rebase; flush before the new teardown of the station records]
+[Josh: rebase; flush where the link ends, not in the callers]
 Assisted-by: Claude:claude-opus-5-6
 Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
 ---
@@ -47,57 +47,35 @@ Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
  						   IEEE80211_IFACE_SKIP_SDATA_NOT_IN_DRIVER,
 --- a/mt7996/main.c
 +++ b/mt7996/main.c
-@@ -3088,6 +3088,37 @@ mt7996_mac_sta_links_stats_reset(struct
- 	}
+@@ -2079,6 +2079,21 @@ mt7996_sta_epcs_sync(struct mt7996_dev *
+ 			    &dev->epcs_slot[slot].set);
  }
  
 +static struct mtk_wed_device *
 +mt7996_sta_wed(struct mt7996_dev *dev, struct mt7996_sta_link *msta_link);
 +
-+/* A PPE entry that offloads a flow to Wi-Fi carries the WCID of the
-+ * station's default link. Remove the entries of @links once they no longer
-+ * resolve, so that a station given one of their WCIDs later does not receive
-+ * the flows, which get offloaded again to the current link.
-+ */
 +static void
-+mt7996_mac_sta_flush_wed(struct mt7996_dev *dev, struct mt7996_sta *msta,
-+			 unsigned long links)
++mt7996_mac_sta_link_flush_wed(struct mt7996_dev *dev,
++			      struct mt7996_sta_link *msta_link)
 +{
 +#ifdef CONFIG_NET_MEDIATEK_SOC_WED
-+	unsigned int link_id;
++	struct mtk_wed_device *wed = mt7996_sta_wed(dev, msta_link);
 +
-+	for_each_set_bit(link_id, &links, IEEE80211_MLD_MAX_NUM_LINKS) {
-+		struct mt7996_sta_link *msta_link;
-+		struct mtk_wed_device *wed;
-+
-+		msta_link = mt76_dereference(msta->link[link_id], &dev->mt76);
-+		if (!msta_link)
-+			continue;
-+
-+		wed = mt7996_sta_wed(dev, msta_link);
-+		if (mtk_wed_device_active(wed))
-+			mtk_wed_device_ppe_flush_wcid(wed,
-+						      msta_link->wcid.idx);
-+	}
++	if (mtk_wed_device_active(wed))
++		mtk_wed_device_ppe_flush_wcid(wed, msta_link->wcid.idx);
 +#endif
 +}
 +
- static int
- mt7996_mac_sta_change_links(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
- 			    struct ieee80211_sta *sta, u16 old_links,
-@@ -3105,6 +3136,7 @@ mt7996_mac_sta_change_links(struct ieee8
- 	mt7996_mac_sta_links_stats_reset(dev, sta, rem);
- 	mt7996_mac_sta_links_reset(dev, vif, sta, rem);
- 	mt7996_mac_sta_remove_links(dev, vif, sta, rem, false);
-+	mt7996_mac_sta_flush_wed(dev, msta, rem);
- 	mt7996_mac_sta_links_bss_add(dev, vif, sta, add);
- 	ret = mt7996_mac_sta_add_links(dev, vif, sta, add);
- 	if (ret)
-@@ -3146,6 +3178,7 @@ mt7996_mac_sta_remove(struct mt7996_dev
+ void mt7996_mac_sta_remove_link(struct mt7996_dev *dev,
+ 				struct ieee80211_sta *sta,
+ 				unsigned int link_id, bool flush)
+@@ -2120,6 +2135,9 @@ void mt7996_mac_sta_remove_link(struct m
  	}
- 	WRITE_ONCE(msta_link->twt.flowid_mask, 0);
+ 	msta->tx_released_links &= ~BIT(link_id);
  
-+	mt7996_mac_sta_flush_wed(dev, msta, ~0UL);
- 	mt7996_mac_sta_rec_teardown(dev, vif, sta);
- 	for (i = 0; i < ARRAY_SIZE(msta->link); i++)
- 		mt7996_mac_sta_remove_link(dev, sta, i, true);
++	/* After the unlink, so that no new flow resolves to this WCID */
++	mt7996_mac_sta_link_flush_wed(dev, msta_link);
++
+ 	if (flush) {
+ 		struct mt7996_phy *phy =
+ 			__mt7996_phy(dev, msta_link->wcid.phy_idx);

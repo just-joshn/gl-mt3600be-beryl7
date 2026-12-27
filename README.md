@@ -29,7 +29,7 @@ It continues [Paul-Louis Charrière's fork](https://github.com/plcharriere/gl-mt
 
 ## Patches
 
-This repository adds 92 patches to OpenWrt. Each patch file keeps its author and source in its header.
+This repository adds 93 patches to OpenWrt. Each patch file keeps its author and source in its header.
 
 <details>
 <summary>From MediaTek feed (34)</summary>
@@ -134,7 +134,7 @@ This repository adds 92 patches to OpenWrt. Each patch file keeps its author and
 </details>
 
 <details>
-<summary>Written for this repository (38)</summary>
+<summary>Written for this repository (39)</summary>
 
 | Patch | Author | Source |
 | --- | --- | --- |
@@ -168,6 +168,7 @@ This repository adds 92 patches to OpenWrt. Each patch file keeps its author and
 | [wifi: mt76: release a pending A-MSDU when a WED RX queue is empty](package/kernel/mt76/patches/135-mt76-release-a-pending-A-MSDU-when-a-WED-RX-queue-is-empty.patch) | Paul-Louis Charrière |  |
 | [wifi: mt76: mt7996: take MT7990 RX rate from firmware report](package/kernel/mt76/patches/137-mt7996-take-MT7990-RX-rate-from-firmware-report.patch) | Paul-Louis Charrière, based on work by Benjamin Lin | [MediaTek feed](https://github.com/mediatek/mtk-openwrt-feeds/blob/f7eec2ff2e4fc8ded3439d7805c0aaa030ef9e07/autobuild/unified/filogic/mac80211/24.10/files/package/kernel/mt76/patches/0017-mtk-mt76-mt7996-update-TX-RX-rates-via-MCU-command.patch) |
 | [wifi: mt76: mt7996: keep a WCID on its band](package/kernel/mt76/patches/139-mt7996-keep-a-wcid-on-its-band.patch) | Paul-Louis Charrière |  |
+| [wifi: mt76: mt7996: hold the wiphy lock over a full reset](package/kernel/mt76/patches/141-mt7996-hold-the-wiphy-lock-over-a-full-reset.patch) | Josh |  |
 | [wifi: cfg80211/mac80211: support per-radio TX power](package/kernel/mac80211/patches/subsys/906-wifi-cfg80211-mac80211-support-per-radio-TX-power.patch) | Paul-Louis Charrière, based on work by Shayne Chen | [MediaTek feed](https://github.com/mediatek/mtk-openwrt-feeds/blob/22213a321b6dafb2a5e01def97363420e6e938fd/autobuild/unified/filogic/mac80211/25.12/files/package/kernel/mac80211/patches/subsys/0113-mtk-nl80211-support-per-radio-txpower-setting.patch) |
 | [wifi: cfg80211/mac80211: support per-radio antennas and coverage class](package/kernel/mac80211/patches/subsys/907-wifi-cfg80211-mac80211-support-per-radio-antennas-and-coverage-class.patch) | Paul-Louis Charrière, based on work by Michael-CY Lee | [MediaTek feed](https://github.com/mediatek/mtk-openwrt-feeds/blob/22213a321b6dafb2a5e01def97363420e6e938fd/autobuild/unified/filogic/mac80211/25.12/files/package/kernel/mac80211/patches/subsys/0123-mtk-mac80211-allow-setting-antenna-with-radio_idx.patch) |
 | [wifi: mac80211: resend the restart delBA once the station is heard](package/kernel/mac80211/patches/subsys/926-wifi-mac80211-resend-the-restart-delBA-once-the-stat.patch) | Paul-Louis Charrière |  |

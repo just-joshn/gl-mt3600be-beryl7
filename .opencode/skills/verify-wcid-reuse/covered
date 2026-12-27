@@ -1,0 +1,61 @@
+# The code that WcidReuse.tla describes: tree, file, function, hash of its patched text, place in the model.
+sync c068e9ec8448acc9d386c2607aaf653230f8d8fa
+
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_get_wdma_info            4220d81aa2af  r_find to r_idx, inside rcu_read_lock()
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_set_output_device        f3f14fa8942e  r_idx, copies the WCID
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_entry_remove             f58290a0c1d8  entry := "none" in r_idle
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_offload_replace          2e92e8175d7e  process offload, first branch
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_offload_destroy          9e41b6045838  process offload, second branch
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_offload_stats            529f9336c6c4  process offload, second branch, for a stale entry
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_offload_cmd              ab34c494ca89  process offload, one command at a time
+linux    drivers/net/ethernet/mediatek/mtk_ppe_offload.c mtk_flow_offload_flush_wcid       af462f5edaab  Bump, then PpeFlush
+linux    drivers/net/ethernet/mediatek/mtk_wed.c         mtk_wed_ppe_flush_wcid            d70f5d712911  Bump, then PpeFlush
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         __mtk_foe_entry_unbind            bc3a2c44c2b1  hw := NoWcid
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         __mtk_foe_entry_clear             b47e8ba1c1dd  hw := NoWcid
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         mtk_foe_entry_clear               de9cdec45a1b  entry := "none" in r_idle
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         mtk_ppe_flush_wcid                865900e069b5  PpeFlush
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         mtk_foe_entry_commit              38dab7e00a35  r_commit
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         __mtk_foe_entry_commit            875d0c3984f2  p_bind
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         __mtk_ppe_check_skb               81ff2ee46c34  p_bind
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         mtk_foe_entry_commit_subflow      bfa255243050  not in the model: bridge flows, see "What it does not cover"
+linux    drivers/net/ethernet/mediatek/mtk_ppe.c         mtk_foe_entry_commit_l2           67773d15180f  not in the model: bridge flows, see "What it does not cover"
+
+mt76     mt7996/main.c                                   mt7996_net_fill_forward_path      f8583e3cdfb0  r_deflink, r_link, r_idx
+mt76     mt7996/main.c                                   mt7996_sta_deflink_set            009dbdcbf4aa  ad_deflink, rm_seclink
+mt76     mt7996/main.c                                   mt7996_sta_deflink_release        ebcae2ee7f63  rm_deflink, rm_seclink
+mt76     mt7996/main.c                                   mt7996_sta_tx_links_release       a48eea4872b1  not in the model: moves deflink_id to a link that stays, frees nothing
+mt76     mt7996/main.c                                   mt7996_wcid_alloc                 2e871af2b3fb  ad_next, which may take any free WCID
+mt76     mt7996/main.c                                   mt7996_mac_sta_init_link          dd6d641b6ec5  ad_next to ad_publish
+mt76     mt7996/main.c                                   mt7996_mac_sta_remove_link        4e73da0c9c73  rm_next to rm_free
+mt76     mt7996/main.c                                   mt7996_mac_sta_remove_links       bf73b3a21154  procedure RemoveLinks
+mt76     mt7996/main.c                                   mt7996_mac_sta_add_links          6f7431c1f157  procedure AddLinks
+mt76     mt7996/main.c                                   mt7996_mac_sta_add                96a5001721dd  w_add to w_added, w_readd to w_readded
+mt76     mt7996/main.c                                   mt7996_mac_sta_link_flush_wed     bf06549d2652  rm_flush, rm_ppe
+mt76     mt7996/main.c                                   mt7996_mac_sta_change_links       dbfc1b8c1796  w_change to w_changed
+mt76     mt7996/main.c                                   mt7996_mac_sta_remove             e57756f15c2a  w_remove to w_removed, w_unwind to w_undone
+mt76     mt7996/main.c                                   mt7996_sta_state                  7bff88d423d9  which mt7996_mac_sta function runs for a state change
+mt76     mt7996/main.c                                   mt7996_mac_sta_event              ea847c4dd71b  w_assoc
+mt76     mt7996/main.c                                   mt7996_mac_sta_links_event        210703464dae  w_assoc, can fail
+mt76     mt7996/main.c                                   mt7996_mac_sta_links              db4845d55de3  w_assoc, has no links after a reset, so the step succeeds
+mt76     mt7996/mac.c                                    mt7996_mac_reset_sta_iter         3a0414c60f3b  x_sta
+mt76     mt7996/mac.c                                    mt7996_mac_full_reset             218b3bef2112  process reset
+mt76     mt7996/init.c                                   mt7996_global_wcid_init           1d94c2f569d8  not in the model: takes a WCID for the driver itself, after x_mask and under the mutex
+mt76     mac80211.c                                      mt76_reset_device                 42916b2e77d7  x_mask
+mt76     mac80211.c                                      mt76_sta_teardown                 9a2e29650d46  not in the model: mt7996 has its own sta_state and does not call it
+
+mac80211 net/mac80211/iface.c                            ieee80211_netdev_fill_forward_path 465e68d69330  r_find
+mac80211 net/mac80211/sta_info.c                         sta_info_hash_add                 628b981c2d8e  hashed
+mac80211 net/mac80211/sta_info.c                         sta_info_hash_del                 c05248655623  hashed
+mac80211 net/mac80211/sta_info.c                         sta_info_insert_finish            633082998b98  w_idle first branch, w_unhash, w_unsync
+mac80211 net/mac80211/sta_info.c                         sta_info_insert_drv_state         57a0ffe3523b  w_add to w_undone, sets uploaded
+mac80211 net/mac80211/sta_info.c                         __sta_info_destroy_part1          641b6bf433fa  w_idle second branch
+mac80211 net/mac80211/sta_info.c                         __sta_info_destroy_part2          29f94ae9932b  w_remove to w_gone
+mac80211 net/mac80211/sta_info.c                         __sta_info_destroy                3191126074b6  w_sync
+mac80211 net/mac80211/sta_info.c                         __sta_info_flush                  ff46fd6b6b36  w_sync
+mac80211 net/mac80211/sta_info.c                         ieee80211_sta_activate_link       e7ab99fa27b4  w_idle third branch, adds a link
+mac80211 net/mac80211/sta_info.c                         ieee80211_sta_remove_link         502f78f5b2f7  w_idle third branch, removes a link
+mac80211 net/mac80211/link.c                             _ieee80211_set_active_links       66b954ca2fd3  w_idle third branch, adds links and then removes links
+mac80211 net/mac80211/util.c                             __iterate_stations                3959e5d1be01  x_sta, skips stations that are not uploaded
+mac80211 net/mac80211/util.c                             ieee80211_iterate_stations_atomic 3b5a92bc565c  x_sta
+mac80211 net/mac80211/util.c                             ieee80211_reconfig_stations       e85a30382555  w_idle fourth branch, w_replay
+mac80211 net/mac80211/util.c                             ieee80211_reconfig_nan            87d48fe195ea  not in the model: NAN stations, which this driver does not have

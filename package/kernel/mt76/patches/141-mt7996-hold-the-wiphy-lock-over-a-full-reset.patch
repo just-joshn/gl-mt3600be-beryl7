@@ -1,0 +1,41 @@
+From: Josh <182543166+just-joshn@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 18:30:00 -0800
+Subject: [PATCH] wifi: mt76: mt7996: hold the wiphy lock over a full reset
+
+mt7996_mac_full_reset() holds the wiphy lock only while it aborts scans
+and remain-on-channel. The rest of the reset can run in the middle of a
+station insert.
+
+When mac80211 adds a station as associated, sta_info_insert_drv_state()
+first calls mt7996_mac_sta_add(), which gives the station a WCID, and
+then the ASSOC step. It sets sta->uploaded after both. For a reset in
+between, ieee80211_iterate_stations_atomic() skips the station, so its
+link stays, while mt76_reset_device() frees its WCID.
+mt7996_mac_sta_add_links() later finds the old link and keeps the WCID,
+which the next station gets as well. One of the two stations then can
+receive the traffic of the other.
+
+Hold the wiphy lock until the reset is done. The L1 recovery in
+mt7996_mac_reset_work() already does this, in the same lock order.
+
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Josh <182543166+just-joshn@users.noreply.github.com>
+---
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -2890,7 +2890,6 @@ mt7996_mac_full_reset(struct mt7996_dev
+ 	mt76_abort_scan(&dev->mt76);
+ 	mt7996_for_each_phy(dev, phy)
+ 		mt76_abort_roc(phy->mt76);
+-	wiphy_unlock(hw->wiphy);
+ 
+ 	mutex_lock(&dev->mt76.mutex);
+ 	mt76_put_kept_links(&dev->mt76);
+@@ -2971,6 +2970,7 @@ mt7996_mac_full_reset(struct mt7996_dev
+ 	dev->recovery.hw_full_reset = false;
+ 
+ 	mutex_unlock(&dev->mt76.mutex);
++	wiphy_unlock(hw->wiphy);
+ 
+ 	ieee80211_wake_queues(mt76_hw(dev));
+ 
