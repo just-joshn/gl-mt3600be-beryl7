@@ -1,7 +1,7 @@
 ----------------------------- MODULE WcidReuse -----------------------------
 (* One offloaded flow to the Wi-Fi station Dst, while stations join, leave,  *)
 (* change links, and the chip resets.  Each label is one step of the C code  *)
-(* that another thread can see between.  SKILL.md maps labels to functions.  *)
+(* that another thread can see between.  "covered" maps labels to functions. *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
 CONSTANTS
@@ -34,6 +34,7 @@ variables
     mlo    = FALSE;                               \* Dst is an MLO station, Other never is
     wanted = [s \in Stations |-> {}];             \* links that mac80211 gave the station
     restart = FALSE;                              \* ieee80211_restart_hw() was called
+    wiphyLock = FALSE;                            \* wiphy_lock()
     \* mt7996
     mutex   = FALSE;                              \* dev->mt76.mutex
     owner   = [w \in Wcids |-> Free];             \* dev->mt76.wcid_mask, and for whom
@@ -62,21 +63,8 @@ macro Bump() {            \* atomic_inc_return(&mtk_flow_flush_seq)
     if (seq = "same" /\ ~Has("flush-without-seq")) seq := "changed";
 }
 macro Lock() { await ~mutex; mutex := TRUE }
-macro Done() { ws := Dst; addFailed := FALSE }
-
-\* mt7996_mac_sta_flush_wed()
-procedure FlushWed(fs = Dst, flinks = {}) variables fl = 0; {
-fl_next:
-    while (flinks # {}) {
-        fl := First(flinks);
-        flinks := flinks \ {First(flinks)};
-        if (link[fs][fl]) {
-fl_seq:     Bump();
-fl_ppe:     PpeFlush(entryWcid = idx[fs][fl]);
-        }
-    };
-    return;
-}
+macro LockWiphy() { await ~wiphyLock; wiphyLock := TRUE }
+macro Done() { wiphyLock := FALSE; ws := Dst; addFailed := FALSE }
 
 \* mt7996_mac_sta_remove_link() for each link, rfree is its argument "flush"
 procedure RemoveLinks(rs = Dst, rlinks = {}, rfree = FALSE) variables rl = 0; {
@@ -85,16 +73,20 @@ rm_next:
         rl := First(rlinks);
         rlinks := rlinks \ {First(rlinks)};
         if (link[rs][rl]) {
-            if (rfree) link[rs][rl] := FALSE;     \* rcu_assign_pointer(.., NULL)
+            if (Has("flush-before-unlink")) {
+                Bump();
+rm_early:       PpeFlush(entryWcid = idx[rs][rl]);
+            };
+rm_unlink:  if (rfree) link[rs][rl] := FALSE;     \* rcu_assign_pointer(.., NULL)
 rm_deflink: if (valid[rs][rl]) {
-                valid[rs][rl] := FALSE;           \* only read under the mutex
+                valid[rs][rl] := FALSE;           \* the forward path does not read it
                 if (deflink[rs] = rl) {           \* mt7996_sta_deflink_release()
                     deflink[rs] := NoLink;
 rm_seclink:         if (link[rs][1 - rl] /\ valid[rs][1 - rl]) deflink[rs] := 1 - rl;
                 }
             };
-rm_flush:   if (Has("flush-in-remove-link")) {
-                Bump();
+rm_flush:   if (~Has("flush-before-unlink") /\ ~Has("no-flush-in-remove-link")) {
+                Bump();                           \* mt7996_mac_sta_link_flush_wed()
 rm_ppe:         PpeFlush(entryWcid = idx[rs][rl]);
             };
 rm_free:    if (rfree) owner[idx[rs][rl]] := Free;  \* mt76_wcid_mask_clear()
@@ -158,14 +150,16 @@ r_link:     if (~link[Dst][pl]) { reader := FALSE; grace := FALSE; goto r_fail }
 r_idx:      pw := idx[Dst][pl];
             reader := FALSE; grace := FALSE;
 r_commit:   if (Has("seq-after-resolve")) seq := "same";
-            if (~(Has("recheck-under-ppe-lock") /\ seq = "changed")) {
-                entry := "linked";                \* mtk_foe_entry_commit()
+            if (seq = "same" \/ Has("no-seq-check") \/ Has("check-after-commit")) {
+                entry := "linked";                \* mtk_foe_entry_commit(), under ppe_lock
                 entryWcid := pw;
             };
-r_check:    if (seq = "changed" /\ ~Has("no-recheck") /\ entry # "none") {
-                entry := "none";                  \* mtk_flow_entry_remove()
-                entryWcid := NoWcid;
-                hw := NoWcid;
+            if (Has("check-after-commit")) {
+r_check:        if (seq = "changed" /\ entry # "none") {
+                    entry := "none";
+                    entryWcid := NoWcid;
+                    hw := NoWcid;
+                }
             };
 r_fail:     seq := "unread";
             pl := 0;
@@ -188,10 +182,11 @@ p_bind:
     }
 }
 
-\* mac80211, which holds wiphy_lock over each of these
+\* mac80211, which holds wiphy_lock over each of these, up to Done()
 process (wiphy = "wiphy") variables ws = Dst; new = {}; todo = {}; {
 w_idle:
     while (TRUE) {
+        LockWiphy();
         either {                                  \* sta_info_insert_finish()
             with (s \in Stations \ hashed) {
                 ws := s;
@@ -214,8 +209,7 @@ w_assoc:    await ~mutex;                         \* mt7996_mac_sta_event()
             either { uploaded := uploaded \cup {ws}; Done(); goto w_idle }
             or await "assoc" \in Fails;
 w_unwind:   Lock();                               \* mt7996_mac_sta_remove()
-            call FlushWed(ws, Links);
-w_undo:     call RemoveLinks(ws, Links, TRUE);
+            call RemoveLinks(ws, Links, TRUE);
 w_undone:   mutex := FALSE;
 w_unhash:   hashed := hashed \ {ws};              \* out_remove
             grace := reader;
@@ -230,8 +224,7 @@ w_unsync:   await ~grace;
             grace := reader;
 w_sync:     await ~grace;                         \* synchronize_net()
 w_remove:   Lock();                               \* mt7996_mac_sta_remove()
-            if (~Has("no-flush-on-leave")) call FlushWed(ws, Links);
-w_unlink:   call RemoveLinks(ws, Links, TRUE);
+            call RemoveLinks(ws, Links, TRUE);
 w_removed:  mutex := FALSE;
 w_gone:     wanted[ws] := {};                     \* the station's memory is freed
             idx[ws] := [l \in Links |-> NoWcid];
@@ -247,9 +240,7 @@ w_gone:     wanted[ws] := {};                     \* the station's memory is fre
                             x \subseteq wanted[Dst] \/ wanted[Dst] \subseteq x}) new := n;
 w_change:   Lock();
             addFailed := FALSE;
-            if (Has("change-links-flushes-first")) call FlushWed(ws, wanted[ws] \ new);
 w_drop:     call RemoveLinks(ws, wanted[ws] \ new, FALSE);
-w_flush:    if (~Has("change-links-flushes-first")) call FlushWed(ws, wanted[ws] \ new);
 w_grow:     call AddLinks(ws, new \ wanted[ws]);
 w_grown:    if (~addFailed) {
                 either wanted[ws] := new;
@@ -278,29 +269,26 @@ w_readded:      mutex := FALSE;
     }
 }
 
-\* mt7996_mac_full_reset(), which does not hold wiphy_lock here
+\* mt7996_mac_full_reset()
 process (reset = "reset") variables xtodo = {}; {
 x_idle:
     while (TRUE) {
         await "reset" \in Events;
-        Lock();
+        await ~wiphyLock;                         \* wiphy_lock()
+        if (~Has("reset-without-wiphy-lock")) wiphyLock := TRUE;
+x_lock: Lock();
         xtodo := Stations;
-x_early: if (Has("reset-flushes-first")) {
-            Bump();
-x_early_ppe: PpeFlush(TRUE);
-        };
 x_sta:  while (xtodo # {}) {                      \* mt7996_mac_reset_sta_iter()
             with (s = IF Dst \in xtodo THEN Dst ELSE Other) {
                 xtodo := xtodo \ {s};
-                if (s \in uploaded \/ Has("reset-walks-wcid-table")) call RemoveLinks(s, Links, TRUE);
+                if (s \in uploaded) call RemoveLinks(s, Links, TRUE);
             }
         };
-x_seq:  if (~Has("reset-flushes-first")) {
-            Bump();
-x_ppe:      PpeFlush(TRUE);                       \* wcid -1, every station
-        };
+x_seq:  Bump();
+x_ppe:  PpeFlush(TRUE);                           \* wcid -1, every station
 x_mask: owner := [w \in Wcids |-> Free];          \* mt76_reset_device()
         mutex := FALSE;
+        if (~Has("reset-without-wiphy-lock")) wiphyLock := FALSE;
         restart := TRUE;
     }
 }
@@ -309,18 +297,12 @@ x_mask: owner := [w \in Wcids |-> Free];          \* mt76_reset_device()
 \* BEGIN TRANSLATION
 \* END TRANSLATION
 
-ReplaceUnfinished == pc["offload"] = "r_check"
-
 (* The hardware never sends the flow to a WCID that another station has.     *)
 NeverToOtherStation == hw = NoWcid \/ owner[hw] # Other
 
-(* The same, except while a REPLACE is between its commit and its recheck.   *)
-NeverToOtherStationOnceSettled == ReplaceUnfinished \/ NeverToOtherStation
-
-(* With no station change and no REPLACE under way, an offloaded flow goes   *)
-(* to a link that the station still has.                                     *)
+(* With no station change under way, an offloaded flow goes to a link that   *)
+(* the station still has.                                                    *)
 NeverToDeadLink ==
-    \/ ReplaceUnfinished
     \/ mutex
     \/ pc["wiphy"] # "w_idle"
     \/ entry # "linked"

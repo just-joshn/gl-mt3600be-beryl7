@@ -1,6 +1,3 @@
-// Plain words for /statechart. "The client" is the station that the flow goes
-// to. A step without words here shows up as its label in WcidReuse.tla.
-
 export const title = "Where the hardware sends an offloaded flow";
 
 const holder = (v, wcid) =>
@@ -12,6 +9,7 @@ export const state = (v) => {
   return "Flow in software";
 };
 
+// "The client" is the station Dst, which the flow goes to.
 const name = (station) => (station === "Dst" ? "the client" : "another client");
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -23,13 +21,16 @@ const steps = {
   r_deflink: () => "REPLACE reads the client's deflink_id",
   r_link: () => "REPLACE reads msta->link[deflink_id]",
   r_idx: () => "REPLACE takes the WCID of that link",
-  r_commit: () => "REPLACE commits the rule",
+  r_commit: (v, to) =>
+    to.entry === "linked" ? "REPLACE commits the rule"
+      : "REPLACE sees that mtk_flow_flush_seq changed, and does not link the rule",
   r_check: (v) =>
-    v.seq === "changed" ? "REPLACE sees that mtk_flow_flush_seq changed, and removes the rule"
-      : "REPLACE sees that mtk_flow_flush_seq did not change",
+    v.seq === "changed" ? "(broken variant) REPLACE sees that mtk_flow_flush_seq changed, and removes the rule"
+      : "(broken variant) REPLACE sees that mtk_flow_flush_seq did not change",
   p_bind: () => "a packet of the flow binds the rule in the PPE",
-  fl_seq: () => "the flush increments mtk_flow_flush_seq",
-  fl_ppe: () => "mtk_ppe_flush_wcid() removes the rules of the WCID",
+  rm_early: () => "(broken variant) the link is flushed before it is unlinked",
+  rm_unlink: (v, to, p) =>
+    same(v.link, to.link) ? null : `the driver unlinks a link of ${name(v.rs[p])}`,
   rm_deflink: (v, to, p) =>
     same(v.deflink, to.deflink) ? null : `the driver releases the default link of ${name(v.rs[p])}`,
   rm_flush: (v, to) => (same(v.seq, to.seq) ? null : "the flush increments mtk_flow_flush_seq"),
@@ -59,7 +60,8 @@ const steps = {
   w_remove: (v) => `mt7996_mac_sta_remove() of ${name(v.ws)}`,
   w_change: () => "mt7996_mac_sta_change_links()",
   w_readd: (v) => `ieee80211_reconfig_stations() replays ${name(v.ws)}`,
-  x_idle: () => "mt7996_mac_full_reset() takes the mutex",
+  x_idle: () => "mt7996_mac_full_reset() takes wiphy_lock",
+  x_lock: () => "the reset takes the mutex",
   x_sta: (v, to) => {
     const station = v.xtodo?.find((s) => !to.xtodo.includes(s));
     return station && v.hashed.includes(station)

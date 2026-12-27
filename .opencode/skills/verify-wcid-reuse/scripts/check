@@ -2,7 +2,7 @@
 """Check that an offloaded flow cannot reach a Wi-Fi client that got a reused WCID.
 
   check               compare the covered code with the model's record, then run the model
-  check model RUN...  only do these model runs. "fixed" is the model with the known bugs fixed
+  check model RUN...  only do these model runs.
   check source DIR    write the patched files to DIR, to read the code that the build compiles
   check spec RUN DIR  write the spec and config of one model run to DIR, for /statechart
   check sync          record the covered code at HEAD, after you confirmed that the model describes it
@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import typing
 
 SKILL = pathlib.Path(__file__).resolve().parents[1]
 REPO = pathlib.Path(subprocess.check_output(
@@ -29,8 +30,7 @@ RECORD = SKILL / "covered"
 TLA2TOOLS = ("https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
              "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88")
 
-# The files that the model describes, by source tree.
-FILES = {
+COVERED_FILES = {
     "linux": ["drivers/net/ethernet/mediatek/mtk_ppe.c",
               "drivers/net/ethernet/mediatek/mtk_ppe_offload.c",
               "drivers/net/ethernet/mediatek/mtk_wed.c"],
@@ -39,42 +39,45 @@ FILES = {
                  "net/mac80211/util.c"],
 }
 
-# A function that matches touches the state that the model is about, so it has
-# to be in the record, even if only to say why the model leaves it out.
-GUARDED = {
+MODEL_STATE = {
     "linux": r"mtk_flow_flush_seq|->stale|hlist_(add_head|del_init)\(&\w+->list|__mtk_foe_entry_commit\("
              r"|\bmtk_foe_entry_commit\(|flush_wcid\(|mtk_wdma\.wcid",
     "mt76": r"wcid_mask\b|msta->deflink_id = |rcu_assign_pointer\(msta->link|ppe_flush_wcid\("
-            r"|mt7996_mac_sta_(remove|add)_links?\(|mt7996_mac_sta_flush_wed\(|mtk_wdma\.wcid",
+            r"|mt7996_mac_sta_(remove|add)_links?\(|mt7996_mac_sta_link_flush_wed\(|mtk_wdma\.wcid",
     "mac80211": r"\bsta_info_hash_(add|del)\(|net_fill_forward_path|drv_change_sta_links\("
                 r"|IEEE80211_STA_NOTEXIST|->uploaded = ",
 }
 
-SETTLED, DEAD, ALWAYS = "NeverToOtherStationOnceSettled", "NeverToDeadLink", "NeverToOtherStation"
-# name: (what it is, Events, Fails, Edits, invariants, do they hold)
+OWNER, DEAD = "NeverToOtherStation", "NeverToDeadLink"
+
+
+class Run(typing.NamedTuple):
+    what: str
+    events: str = ""
+    fails: str = ""
+    edits: str = ""
+    invariants: tuple = (OWNER,)
+    holds: bool = False
+
+
 RUNS = {
-    "code": ("the code as recorded", "mlo reset", "", "", [SETTLED, DEAD], True),
-    "code-assoc": ("the code as recorded, stations added as associated", "mlo assoc", "", "", [SETTLED, DEAD], True),
-    "bug-1-assoc": ("KNOWN BUG 1, ASSOC fails for a new station", "assoc", "assoc", "", [SETTLED], False),
-    "bug-1-link": ("KNOWN BUG 1, a link add fails after a reset", "mlo reset", "link", "", [SETTLED], False),
-    "bug-2": ("KNOWN BUG 2, a reset skips a station that is being added", "assoc reset", "", "", [SETTLED], False),
-    "bug-3": ("KNOWN BUG 3, a rule is used before its recheck", "", "", "", [ALWAYS], False),
-    "no-recheck": ("break: REPLACE does not recheck", "", "", "no-recheck", [SETTLED], False),
-    "seq-after-resolve": ("break: REPLACE reads the count after it resolved the WCID", "", "",
-                          "seq-after-resolve", [SETTLED], False),
-    "flush-without-seq": ("break: the flush does not count", "", "", "flush-without-seq", [SETTLED], False),
-    "flush-keeps-entry-linked": ("break: the flush leaves the entry in foe_flow", "", "",
-                                 "flush-keeps-entry-linked", [SETTLED], False),
-    "no-flush-on-leave": ("break: no flush when a station leaves", "", "", "no-flush-on-leave", [SETTLED], False),
-    "reset-flushes-first": ("break: the reset flushes before it unlinks", "mlo reset", "",
-                            "reset-flushes-first", [SETTLED], False),
-    "change-links-flushes-first": ("break: a link change flushes before it unlinks", "mlo", "",
-                                   "change-links-flushes-first", [DEAD], False),
-}
-# Slower, and only of use to someone who fixes the bugs.
-ON_REQUEST = {
-    "fixed": ("the three bugs fixed", "mlo reset assoc", "assoc link",
-              "flush-in-remove-link reset-walks-wcid-table recheck-under-ppe-lock", [ALWAYS, DEAD], True),
+    "code": Run("the code as recorded", "mlo reset assoc", "assoc link", invariants=(OWNER, DEAD), holds=True),
+    "no-flush-in-remove-link-assoc": Run("break: a link ends without a flush, and ASSOC fails",
+                                         "assoc", "assoc", "no-flush-in-remove-link"),
+    "no-flush-in-remove-link-add": Run("break: a link ends without a flush, and a link add fails",
+                                       "mlo reset", "link", "no-flush-in-remove-link"),
+    "flush-before-unlink": Run("break: a link is flushed while a REPLACE still finds it",
+                               "assoc", "assoc", "flush-before-unlink"),
+    "flush-before-unlink-mlo": Run("break: the same, when a link of an MLO station is dropped",
+                                   "mlo", "", "flush-before-unlink", (DEAD,)),
+    "reset-without-wiphy-lock": Run("break: the reset runs while a station is added",
+                                    "assoc reset", "", "reset-without-wiphy-lock"),
+    "check-after-commit": Run("break: a rule is linked before the count is compared", edits="check-after-commit"),
+    "no-seq-check": Run("break: REPLACE does not compare the count", edits="no-seq-check"),
+    "seq-after-resolve": Run("break: REPLACE reads the count after it resolved the WCID", edits="seq-after-resolve"),
+    "flush-without-seq": Run("break: the flush does not count", edits="flush-without-seq"),
+    "flush-keeps-entry-linked": Run("break: the flush leaves the entry in foe_flow",
+                                    edits="flush-keeps-entry-linked"),
 }
 
 
@@ -87,9 +90,6 @@ def run(*command, **options):
     if done.returncode:
         die(f"{' '.join(map(str, command))} failed:\n{(done.stdout + done.stderr).decode(errors='replace')}")
     return done.stdout
-
-
-# The patched source
 
 
 def makefile_value(text, name):
@@ -105,7 +105,6 @@ def download(url, sha256, target):
 
 
 def pristine(tree, repo):
-    """The upstream files of a tree at the version that the repo pins, from the cache if it can."""
     if tree == "linux":
         series = makefile_value((repo / "target/linux/mediatek/Makefile").read_text(), "KERNEL_PATCHVER")
         pin = (repo / f"target/linux/generic/kernel-{series}").read_text()
@@ -123,7 +122,7 @@ def pristine(tree, repo):
         url, key = makefile_value(pin, "PKG_SOURCE_URL"), makefile_value(pin, "PKG_SOURCE_VERSION")
 
     kept = CACHE / f"{tree}-{key[:16]}"
-    if all((kept / name).is_file() for name in FILES[tree]):
+    if all((kept / name).is_file() for name in COVERED_FILES[tree]):
         return kept
     print(f"       downloading {url}", file=sys.stderr)
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -134,20 +133,20 @@ def pristine(tree, repo):
         if tree == "mt76":
             run("git", "init", "-q", scratch / "git")
             run("git", "-C", scratch / "git", "fetch", "-q", "--depth", "1", url, key)
-            for name in FILES[tree]:
+            for name in COVERED_FILES[tree]:
                 (out / name).parent.mkdir(parents=True, exist_ok=True)
                 (out / name).write_bytes(run("git", "-C", scratch / "git", "show", f"{key}:{name}"))
         else:
             download(url, key, scratch / "source.tar")
             run("tar", "-xf", scratch / "source.tar", "-C", out, "--strip-components", "1",
-                *[f"{top}/{name}" for name in FILES[tree]])
+                *[f"{top}/{name}" for name in COVERED_FILES[tree]])
         shutil.rmtree(kept, ignore_errors=True)
         out.rename(kept)
     return kept
 
 
 def patch_dirs(tree, repo):
-    """In the order in which the build applies them, see include/quilt.mk."""
+    """In build order, see include/quilt.mk and package/kernel/mac80211/Makefile."""
     if tree == "linux":
         series = makefile_value((repo / "target/linux/mediatek/Makefile").read_text(), "KERNEL_PATCHVER")
         generic, target = repo / "target/linux/generic", repo / "target/linux/mediatek"
@@ -159,8 +158,7 @@ def patch_dirs(tree, repo):
 
 
 def write_source(repo, out):
-    """Write the covered files with the repo's patches applied."""
-    for tree, names in FILES.items():
+    for tree, names in COVERED_FILES.items():
         root = out / tree
         shutil.copytree(pristine(tree, repo), root)
         for directory in patch_dirs(tree, repo):
@@ -190,7 +188,7 @@ def covered_source(repo):
         out = pathlib.Path(out)
         write_source(repo, out / "source")
         return {(tree, name): functions((out / "source" / tree / name).read_text())
-                for tree, names in FILES.items() for name in names}
+                for tree, names in COVERED_FILES.items() for name in names}
 
 
 def digest(body):
@@ -226,9 +224,9 @@ def check_source():
                if digest(now[row[0], row[1]].get(row[2], "")) != row[3]]
     known = {row[:3] for row in rows}
     new = [(tree, name, function) for (tree, name), bodies in now.items() for function, body in bodies.items()
-           if (tree, name, function) not in known and re.search(GUARDED[tree], body)]
+           if (tree, name, function) not in known and re.search(MODEL_STATE[tree], body)]
     if not changed and not new:
-        print(f"ok     source                     {len(rows)} functions are as recorded at {sync[:10]}")
+        print(f"ok     source                         {len(rows)} functions are as recorded at {sync[:10]}")
         return True
 
     before = source_at(sync) if changed else None
@@ -243,7 +241,7 @@ def check_source():
             print("         it is gone: renamed, moved, or removed")
     for tree, name, function in new:
         print(f"NEW      {function}() in {tree}/{name} touches state of the model, and is not in the record")
-    print("FAIL   source                     the code is not as recorded, so the runs below may not be about it")
+    print("FAIL   source                         the code is not as recorded, so the runs below may not be about it")
     return False
 
 
@@ -266,9 +264,6 @@ def sync_record():
     print(f"recorded {head[:10]}")
 
 
-# The model
-
-
 def tla2tools():
     jar = CACHE / "tla2tools-1.7.4.jar"
     if not jar.is_file():
@@ -286,23 +281,23 @@ def names(words):
 
 
 def write_spec(jar, name, out):
-    _, events, fails, edits, invariants, _ = {**RUNS, **ON_REQUEST}[name]
+    this = RUNS[name]
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(SKILL / "WcidReuse.tla", out)
     run("java", "-cp", jar, "pcal.trans", "-nocfg", "WcidReuse.tla", cwd=out)
     (out / "WcidReuse.cfg").write_text(f"""SPECIFICATION Spec
 CONSTANTS
     Wcids = {{w1, w2, w3}}
-    Events = {names(events)}
-    Fails = {names(fails)}
-    Edits = {names(edits)}
+    Events = {names(this.events)}
+    Fails = {names(this.fails)}
+    Edits = {names(this.edits)}
 SYMMETRY WcidsAlike
-INVARIANTS {" ".join(invariants)}
+INVARIANTS {" ".join(this.invariants)}
 """)
 
 
 def check_run(jar, name, out):
-    what, _, _, _, invariants, holds = {**RUNS, **ON_REQUEST}[name]
+    this = RUNS[name]
     write_spec(jar, name, out)
     log = subprocess.run(["java", "-Xmx3g", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-workers",
                           str(max(1, (os.cpu_count() or 4) // 2)), "-metadir", out / "states", "WcidReuse.tla"],
@@ -312,14 +307,14 @@ def check_run(jar, name, out):
     states = re.findall(r"([\d,]+) distinct states found", log)[-1:] or ["no"]
     broken = re.findall(r"Invariant (\w+) is violated", log)
     if "Model checking completed. No error has been found." in log:
-        ok, result = holds, "holds"
+        ok, result = this.holds, "holds"
     elif broken:
-        ok, result = not holds, f"breaks {broken[0]}"
+        ok, result = not this.holds, f"breaks {broken[0]}"
     else:
         ok, result = False, "TLC FAILED"
-    print(f"{'ok  ' if ok else 'FAIL'}   {name:26} {what}: {result} ({states[0]} states)", flush=True)
+    print(f"{'ok  ' if ok else 'FAIL'}   {name:30} {this.what}: {result} ({states[0]} states)", flush=True)
     if not ok:
-        print(f"       expected {', '.join(invariants)} to {'hold' if holds else 'break'}. Spec, config and tlc.out: {out}")
+        print(f"       expected {', '.join(this.invariants)} to {'hold' if this.holds else 'break'}. Spec, config and tlc.out: {out}")
     return ok
 
 
@@ -342,16 +337,16 @@ def main(arguments):
             if not model:
                 print("FAIL   The model did not do what it should. Read 'A bug, or an error in the model' in SKILL.md.")
             sys.exit(0 if source and model else 1)
-        case ["model", *runs] if runs and {*runs} <= {*RUNS, *ON_REQUEST}:
+        case ["model", *runs] if runs and {*runs} <= {*RUNS}:
             sys.exit(0 if check_model(runs) else 1)
         case ["source", out]:
             write_source(REPO, pathlib.Path(out))
-        case ["spec", name, out] if name in {**RUNS, **ON_REQUEST}:
+        case ["spec", name, out] if name in RUNS:
             write_spec(tla2tools(), name, pathlib.Path(out))
         case ["sync"]:
             sync_record()
         case _:
-            sys.exit(f"{__doc__}\nRuns: {', '.join([*RUNS, *ON_REQUEST])}")
+            sys.exit(f"{__doc__}\nRuns: {', '.join(RUNS)}")
 
 
 main(sys.argv[1:])
